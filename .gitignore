@@ -1,0 +1,126 @@
+# ============================================================
+# 渣宝屏保助手 / ZhaBao ScreenSaver —— 仓库忽略规则
+# 目标：只提交源码与文档，任何依赖、构建产物、本机配置、
+#       凭据与临时文件都不允许进入仓库。
+# ============================================================
+
+# ---------- 依赖包目录 ----------
+node_modules/
+.bower_components/
+jspm_packages/
+.pnpm-store/
+.yarn/cache/
+.yarn/unplugged/
+vendor/
+build/libs/
+
+# ---------- 构建产物 ----------
+/dist/
+desktop/dist/
+desktop/out/
+android/build/
+android/dist/
+android/bin/
+android/obj/
+android/gen/
+*.apk
+*.aab
+*.ap_
+*.ipa
+*.exe
+*.msi
+*.dmg
+*.AppImage
+*.snap
+*.deb
+*.rpm
+*.blockmap
+*.asar
+*.zip
+*.7z
+
+# ---------- 安卓签名与密钥（本地生成，绝不入库） ----------
+android/keystore/
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+*.crt
+*.cer
+*.csr
+signing.properties
+keystore.properties
+
+# ---------- 本机配置 / 运行时数据 ----------
+config.json
+**/user-data/
+desktop/user-data/
+desktop/.electron/
+*.local
+*.local.json
+*.local.js
+.env
+.env.*
+!.env.example
+settings.local.json
+*.session
+*.cookie
+cookies.txt
+zhabao.json
+panel.png
+
+# ---------- 凭据 / 密钥 / 隐私 ----------
+secrets/
+.secret*
+*.secret
+credentials.json
+*token*.txt
+*password*.txt
+
+# ---------- 日志与临时文件 ----------
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+*.bak
+*.bak-*
+*.orig
+*.rej
+.cache/
+.tmp/
+tmp/
+temp/
+*.pyc
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ---------- 编辑器 / 操作系统 ----------
+.vscode/
+.idea/
+*.iml
+*.suo
+*.user
+*.sln.docstates
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+desktop.ini
+
+# ---------- 内部产出（仅本地预览） ----------
+docs/previews_v2_styled/
+docs/private/
