@@ -44,7 +44,21 @@ public final class BoardCanvasRenderer {
         boolean tech;
     }
 
+    private static String palThemeKey = "";
+    private static Palette palThemeCache = null;
+
+    /** 调色板缓存：ensureContrast 内部是 pow 循环，每帧重算代价很高，主题不变时直接复用。 */
     private static Palette palette(String theme) {
+        String key = theme == null ? "" : theme;
+        Palette cached = palThemeCache;
+        if (cached != null && key.equals(palThemeKey)) return cached;
+        Palette p = buildPalette(key);
+        palThemeCache = p;
+        palThemeKey = key;
+        return p;
+    }
+
+    private static Palette buildPalette(String theme) {
         Palette p = new Palette();
         if ("light".equals(theme) || "tech".equals(theme)) {
             // 科技蓝面板（参考 Halcyon / Grafana 深蓝看板 / HA 霓虹主题）：
@@ -118,6 +132,36 @@ public final class BoardCanvasRenderer {
     public static volatile boolean editing = false;
     static volatile float CELL_W = 0f, CELL_H = 0f, CELL_GAP = 0f;
 
+    /** 产品硬性要求：屏保只允许两行卡片（横屏 1280×720 实测行高翻倍，按钮才够大）。 */
+    private static final int MAX_ROWS = 2;
+
+    /** 每帧复用的卡片查找表；渲染只在主线程发生，无需加锁（跟静态 Paint 池同一前提）。 */
+    private static final Map<String, DataModels.Card> BY_ID = new HashMap<>();
+
+    /** 绘制用矩形池：只给「画完即弃」的形状复用，绝不能写进 ACTION_HITS / CARD_HITS。 */
+    private static final List<RectF> RECT_POOL = new ArrayList<>();
+    private static int rectPoolIndex = 0;
+
+    private static final List<DataModels.CardItem> SCRATCH_STATS = new ArrayList<>();
+    private static final List<DataModels.CardItem> SCRATCH_BTNS = new ArrayList<>();
+
+    private static void resetScratch() {
+        rectPoolIndex = 0;
+    }
+
+    private static RectF tmpRect(float left, float top, float right, float bottom) {
+        int i = rectPoolIndex++;
+        RectF rf;
+        if (i < RECT_POOL.size()) {
+            rf = RECT_POOL.get(i);
+        } else {
+            rf = new RectF();
+            RECT_POOL.add(rf);
+        }
+        rf.set(left, top, right, bottom);
+        return rf;
+    }
+
     private static final class Slot {
         String id = "";
         int page, col, row, cs = 1, rs = 1;
@@ -148,6 +192,7 @@ public final class BoardCanvasRenderer {
         if (w <= 0 || h <= 0) return;
         ACTION_HITS.clear();
         CARD_HITS.clear();
+        resetScratch();
         Palette p = palette(cfg.theme);
         drawBackground(canvas, w, h, p, cfg.theme);
 
@@ -185,6 +230,7 @@ public final class BoardCanvasRenderer {
 
     /** 只画页头与页码点（每帧实时画，保证时间/页码是最新的）。 */
     public static void drawChrome(Canvas canvas, int w, int h, ConfigStore cfg, String localIp, int page) {
+        resetScratch();
         Palette p = palette(cfg.theme);
         float pad = padPx(w, h);
         float headerH = headerHeightPx(cfg, h);
@@ -200,6 +246,7 @@ public final class BoardCanvasRenderer {
         if (bmp == null || bmp.isRecycled()) return;
         ACTION_HITS.clear();
         CARD_HITS.clear();
+        resetScratch();
         int w = bmp.getWidth();
         int h = bmp.getHeight();
         Palette p = palette(cfg.theme);
@@ -234,15 +281,15 @@ public final class BoardCanvasRenderer {
         CELL_W = cellW;
         CELL_H = cellH;
 
-        Map<String, DataModels.Card> byId = new HashMap<>();
-        for (DataModels.Card c : cards) byId.put(c.id, c);
+        BY_ID.clear();
+        for (DataModels.Card c : cards) BY_ID.put(c.id, c);
         long nowMs = System.currentTimeMillis();
 
         for (int q = Math.max(0, fromPage); q <= Math.min(PAGE_COUNT - 1, toPage); q++) {
             float ox = (q - page) * (float) w + scrollDx;
             for (Slot s : lay.slots) {
                 if (s.page != q) continue;
-                DataModels.Card card = byId.get(s.id);
+                DataModels.Card card = BY_ID.get(s.id);
                 if (card == null) continue;
                 int col = s.col, row = s.row, cs = s.cs, rs = s.rs;
                 int[] ov = editing ? EDIT_SLOTS.get(s.id) : null;
@@ -258,7 +305,7 @@ public final class BoardCanvasRenderer {
                 rs = Math.max(1, Math.min(lay.rows - row, rs));
                 float left = pad + col * (cellW + CELL_GAP) + ox;
                 float top = gridTop + row * (cellH + CELL_GAP);
-                RectF rect = new RectF(left, top,
+                RectF rect = tmpRect(left, top,
                         left + cs * cellW + (cs - 1) * CELL_GAP,
                         top + rs * cellH + (rs - 1) * CELL_GAP);
                 int accent = accentFor(card.id, p);
@@ -303,6 +350,10 @@ public final class BoardCanvasRenderer {
     private static void drawBackground(Canvas canvas, int w, int h, Palette p, String theme) {
         String key = theme + "x" + w + "x" + h;
         if (bgCache == null || bgCache.isRecycled() || !key.equals(bgKey)) {
+            // 分辨率/主题变化时必须先回收旧位图：1080p 一张就是 ~8MB，直接覆盖会长期滞留
+            if (bgCache != null && !bgCache.isRecycled()) bgCache.recycle();
+            bgCache = null;
+            bgKey = "";
             Bitmap bmp = Bitmap.createBitmap(w + 32, h + 32, Bitmap.Config.ARGB_8888);
             Canvas c = new Canvas(bmp);
             c.translate(16, 16);
@@ -347,11 +398,39 @@ public final class BoardCanvasRenderer {
         canvas.drawBitmap(bgCache, -16, -16, null);
     }
 
+    /** 释放静态背景缓存（View 销毁时调用，避免屏保退出后仍常驻一块全屏位图）。 */
+    public static void releaseBackgroundCache() {
+        if (bgCache != null && !bgCache.isRecycled()) bgCache.recycle();
+        bgCache = null;
+        bgKey = "";
+    }
+
+    /** 页头时钟：SimpleDateFormat 构建成本高，只在「分钟变化」时重算一次。 */
+    private static final SimpleDateFormat FMT_TIME = new SimpleDateFormat("HH:mm", Locale.CHINA);
+    private static final SimpleDateFormat FMT_DATE = new SimpleDateFormat("MM月dd日 EEEE", Locale.CHINA);
+    private static final Object CLOCK_LOCK = new Object();
+    private static volatile long clockMinute = Long.MIN_VALUE;
+    private static volatile String clockTime = "";
+    private static volatile String clockDate = "";
+
+    private static void refreshClock() {
+        long now = System.currentTimeMillis();
+        long minute = now / 60000L;
+        if (minute == clockMinute) return;
+        synchronized (CLOCK_LOCK) {
+            if (minute == clockMinute) return;
+            Date d = new Date(now);
+            clockTime = FMT_TIME.format(d);
+            clockDate = FMT_DATE.format(d);
+            clockMinute = minute;
+        }
+    }
+
     private static void drawHeader(Canvas canvas, int w, int h, float pad, float headerH, Palette p,
                                    ConfigStore cfg, String localIp, int page) {
-        Date now = new Date();
-        String timeStr = new SimpleDateFormat("HH:mm", Locale.CHINA).format(now);
-        String dateStr = new SimpleDateFormat("MM月dd日 EEEE", Locale.CHINA).format(now);
+        refreshClock();
+        String timeStr = clockTime;
+        String dateStr = clockDate;
         float root = UiTokens.root(w, h);
 
         float timeSize = UiTokens.type(Math.max(26f, headerH * 0.66f), root);
@@ -406,7 +485,7 @@ public final class BoardCanvasRenderer {
             boolean active = i == page;
             Paint dot = fillPaint(active ? p.accent : withAlpha(p.textMuted, 120));
             if (active) {
-                RectF pill = new RectF(startX + i * gap - half, y - r, startX + i * gap + half, y + r);
+                RectF pill = tmpRect(startX + i * gap - half, y - r, startX + i * gap + half, y + r);
                 canvas.drawRoundRect(pill, r, r, dot);
             } else {
                 canvas.drawCircle(startX + i * gap, y, r - 0.4f, dot);
@@ -440,11 +519,11 @@ public final class BoardCanvasRenderer {
 
         // 图标 chip：容器尺寸吸附 4pt 网格，内部图标固定在 24 网格里按比例绘制
         float chip = UiTokens.space(Math.max(24f, Math.min(44f * fs, minSide * 0.19f)), root);
-        RectF chipRect = new RectF(r.left + cPad, r.top + cPad, r.left + cPad + chip, r.top + cPad + chip);
+        RectF chipRect = tmpRect(r.left + cPad, r.top + cPad, r.left + cPad + chip, r.top + cPad + chip);
         float chipRad = UiTokens.radius(chip * 0.34f, root);
         canvas.drawRoundRect(chipRect, chipRad, chipRad, fillPaint(withAlpha(accent, p.dark ? 34 : 26)));
         float iconInset = chip * 0.24f;
-        RectF iconBox = new RectF(chipRect.left + iconInset, chipRect.top + iconInset,
+        RectF iconBox = tmpRect(chipRect.left + iconInset, chipRect.top + iconInset,
                 chipRect.right - iconInset, chipRect.bottom - iconInset);
         IconSet.draw(canvas, card.id, iconBox, p.dark ? lighten(accent, 0.18f) : darken(accent, 0.18f));
 
@@ -466,8 +545,10 @@ public final class BoardCanvasRenderer {
             canvas.drawText(title, titleX, centerBaseline(titlePaint, chipRect.centerY()), titlePaint);
         }
 
-        List<DataModels.CardItem> stats = new ArrayList<>();
-        List<DataModels.CardItem> btns = new ArrayList<>();
+        List<DataModels.CardItem> stats = SCRATCH_STATS;
+        List<DataModels.CardItem> btns = SCRATCH_BTNS;
+        stats.clear();
+        btns.clear();
         for (DataModels.CardItem it : card.items) {
             if ("button".equals(it.type)) btns.add(it);
             else stats.add(it);
@@ -480,15 +561,12 @@ public final class BoardCanvasRenderer {
 
         float btnH = 0f;
         boolean onlyButtons = stats.isEmpty();
+        int btnCols = 3;
         if (!btns.isEmpty()) {
-            int rowsB = (btns.size() + 2) / 3;
-            if (onlyButtons) {
-                btnH = Math.min(contentH, 124f * fs * rowsB);
-            } else {
-                btnH = Math.min(contentH * 0.62f, 96f * fs * rowsB);
-            }
+            btnH = buttonLayout(btns.size(), r.width() - cPad * 2f, contentH, fs, onlyButtons, BTN_COLS_OUT);
+            btnCols = BTN_COLS_OUT[0];
         }
-        RectF statsArea = new RectF(r.left + cPad, contentTop, r.right - cPad,
+        RectF statsArea = tmpRect(r.left + cPad, contentTop, r.right - cPad,
                 btns.isEmpty() ? contentBottom : contentBottom - btnH - Math.max(12f, cPad * 0.72f));
         if (!stats.isEmpty() && statsArea.height() > 16f) {
             drawStats(canvas, statsArea, stats, p, accent, fs, root);
@@ -497,16 +575,16 @@ public final class BoardCanvasRenderer {
             RectF btnArea;
             if (onlyButtons) {
                 float top = contentTop + Math.max(0f, (contentH - btnH) / 2f);
-                btnArea = new RectF(r.left + cPad, top, r.right - cPad, top + btnH);
+                btnArea = tmpRect(r.left + cPad, top, r.right - cPad, top + btnH);
             } else {
-                btnArea = new RectF(r.left + cPad, contentBottom - btnH, r.right - cPad, contentBottom);
+                btnArea = tmpRect(r.left + cPad, contentBottom - btnH, r.right - cPad, contentBottom);
             }
-            drawButtons(canvas, btnArea, btns, p, accent, fs, root);
+            drawButtons(canvas, btnArea, btns, p, accent, fs, root, btnCols);
         }
 
         if (editSel) {
             float hs = Math.max(16f, Math.min(26f, minSide * 0.09f));
-            RectF handle = new RectF(r.right - hs - 3f, r.bottom - hs - 3f, r.right - 3f, r.bottom - 3f);
+            RectF handle = tmpRect(r.right - hs - 3f, r.bottom - hs - 3f, r.right - 3f, r.bottom - 3f);
             Paint hp = fillPaint(withAlpha(accent, 235));
             canvas.drawRoundRect(handle, hs * 0.32f, hs * 0.32f, hp);
         }
@@ -535,7 +613,7 @@ public final class BoardCanvasRenderer {
             }
             for (int i = 0; i < n; i++) {
                 float left = area.left + i * (colW + gapX);
-                drawStatBlock(canvas, new RectF(left, area.top, left + colW, area.bottom),
+                drawStatBlock(canvas, tmpRect(left, area.top, left + colW, area.bottom),
                         stats.get(i), p, accent, fs, root, shared);
             }
             return;
@@ -544,7 +622,7 @@ public final class BoardCanvasRenderer {
         float blockH = (area.height() - gapY * (n - 1)) / n;
         for (int i = 0; i < n; i++) {
             float top = area.top + i * (blockH + gapY);
-            RectF block = new RectF(area.left, top, area.right, top + blockH);
+            RectF block = tmpRect(area.left, top, area.right, top + blockH);
             if (i > 0) {
                 Paint line = strokePaint(p.dark ? Color.argb(18, 255, 255, 255) : Color.argb(14, 0, 0, 0), 1f);
                 canvas.drawLine(area.left, top - gapY / 2f, area.right, top - gapY / 2f, line);
@@ -569,7 +647,7 @@ public final class BoardCanvasRenderer {
         }
         for (int i = 0; i < n; i++) {
             float left = area.left + i * (colW + gapX);
-            RectF b = new RectF(left, area.top, left + colW, area.bottom);
+            RectF b = tmpRect(left, area.top, left + colW, area.bottom);
             DataModels.CardItem it = stats.get(i);
             Paint lblPaint = makeTextPaint(labelSize, p.textSub, false);
             canvas.drawText(ellipsize(it.label == null ? "" : it.label, lblPaint, colW),
@@ -587,11 +665,9 @@ public final class BoardCanvasRenderer {
         float rowH = (area.height() - gapY * (n - 1)) / n;
         for (int i = 0; i < n; i++) {
             float top = area.top + i * (rowH + gapY);
-            RectF row = new RectF(area.left, top, area.right, top + rowH);
+            RectF row = tmpRect(area.left, top, area.right, top + rowH);
             if (i > 0) {
-                Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
-                line.setColor(p.dark ? Color.argb(16, 255, 255, 255) : Color.argb(12, 0, 0, 0));
-                line.setStrokeWidth(1f);
+                Paint line = strokePaint(p.dark ? Color.argb(16, 255, 255, 255) : Color.argb(12, 0, 0, 0), 1f);
                 canvas.drawLine(row.left, top - gapY / 2f, row.right, top - gapY / 2f, line);
             }
             DataModels.CardItem it = stats.get(i);
@@ -655,20 +731,69 @@ public final class BoardCanvasRenderer {
         }
         if (bar) {
             float top = cursor + 8f;
-            canvas.drawRoundRect(new RectF(b.left, top, b.right, top + barH), barH / 2f, barH / 2f, fillPaint(p.trackBg));
+            canvas.drawRoundRect(tmpRect(b.left, top, b.right, top + barH), barH / 2f, barH / 2f, fillPaint(p.trackBg));
             float fw = b.width() * (it.percent / 100f);
             if (fw > 1.5f) {
-                canvas.drawRoundRect(new RectF(b.left, top, b.left + fw, top + barH), barH / 2f, barH / 2f, fillPaint(accent));
+                canvas.drawRoundRect(tmpRect(b.left, top, b.left + fw, top + barH), barH / 2f, barH / 2f, fillPaint(accent));
             }
         }
     }
 
-    private static void drawButtons(Canvas canvas, RectF area, List<DataModels.CardItem> btns,
-                                    Palette p, int accent, float fs, float root) {
-        int n = btns.size();
-        int cols = n <= 3 ? n : 3;
+    /** 按钮列数出参（避免每次绘制分配数组）。 */
+    private static final int[] BTN_COLS_OUT = new int[1];
+
+    /**
+     * 选按钮列数并算按钮区高度。
+     *
+     * <p>两行布局下卡片变高，但如果仍然 3 列硬排，磁贴宽度被压到 ~79px，
+     * 字号公式里的宽度项会把文字压到 12px——这就是「按钮太小」的根因。
+     * 这里按「磁贴宽 × 0.17」与「磁贴高 × 0.36」（与绘制字号公式一致）打分，
+     * 在 1~3 列里取文字最大的一档；只有在明显更优（>5%）时才减少列数，
+     * 避免宽卡上 3 个按钮被拆成 2 列 + 1 个换行。
+     */
+    private static float buttonLayout(int n, float availW, float contentH, float fs,
+                                      boolean onlyButtons, int[] outCols) {
+        float maxAreaH = onlyButtons ? contentH : contentH * 0.70f;
+        float perRowCap = onlyButtons ? 124f * fs : 96f * fs;
+        float gap = 8f * fs;
+        // 纯按钮卡（灯光 / 扫地机这类 3 个动作）：竖排一列，磁贴最大、最好点
+        if (onlyButtons && n <= 3) {
+            outCols[0] = 1;
+            return Math.min(contentH, perRowCap * n);
+        }
+        int maxCols = Math.min(n, 3);
+        int bestCols = Math.max(1, maxCols);
+        float bestH = Math.min(maxAreaH, perRowCap * (n + bestCols - 1) / bestCols);
+        float bestScore = tileScore(n, bestCols, availW, maxAreaH, perRowCap, gap);
+        for (int c = bestCols - 1; c >= 1; c--) {
+            float score = tileScore(n, c, availW, maxAreaH, perRowCap, gap);
+            if (score > bestScore * 1.05f) {
+                bestScore = score;
+                bestCols = c;
+                bestH = Math.min(maxAreaH, perRowCap * (n + c - 1) / c);
+            }
+        }
+        outCols[0] = bestCols;
+        return bestH;
+    }
+
+    private static float tileScore(int n, int cols, float availW, float maxAreaH, float perRowCap, float gap) {
         int rows = (n + cols - 1) / cols;
+        float areaH = Math.min(maxAreaH, perRowCap * rows);
+        float tw = (availW - gap * (cols - 1)) / cols;
+        float th = (areaH - gap * (rows - 1)) / rows;
+        if (tw <= 0f || th <= 0f) return 0f;
+        float score = Math.min(tw * 0.30f, th * 0.44f);
+        // 有空位的一行会显得参差，扣分让「整齐的多列」优先
+        if (n % cols != 0) score *= 0.80f;
+        return score;
+    }
+
+    private static void drawButtons(Canvas canvas, RectF area, List<DataModels.CardItem> btns,
+                                    Palette p, int accent, float fs, float root, int cols) {
+        int n = btns.size();
         float gap = UiTokens.space(Math.max(7f, Math.min(14f, area.height() * 0.10f)), root);
+        int rows = (n + cols - 1) / cols;
         float cw = (area.width() - gap * (cols - 1)) / cols;
         float ch = (area.height() - gap * (rows - 1)) / rows;
         int textColor = p.dark ? lighten(accent, 0.24f) : darken(accent, 0.22f);
@@ -677,7 +802,7 @@ public final class BoardCanvasRenderer {
             int row = i / cols, col = i % cols;
             float left = area.left + col * (cw + gap);
             float top = area.top + row * (ch + gap);
-            RectF tile = new RectF(left, top, left + cw, top + ch);
+            RectF tile = tmpRect(left, top, left + cw, top + ch);
             float rad = UiTokens.radius(Math.min(18f, tile.height() * 0.30f), root);
 
             canvas.drawRoundRect(tile, rad, rad, fillPaint(withAlpha(accent, p.dark ? 28 : 18)));
@@ -685,10 +810,11 @@ public final class BoardCanvasRenderer {
 
             DataModels.CardItem it = btns.get(i);
             String label = (it.label == null || it.label.isEmpty()) ? "按钮" : it.label;
-            float size = UiTokens.type(Math.max(13f, Math.min(tile.height() * 0.36f, tile.width() * 0.17f) * fs), root);
+            float size = UiTokens.type(Math.max(15f, Math.min(tile.height() * 0.44f, tile.width() * 0.30f) * fs), root);
             Paint tp = makeTextPaint(size, textColor, true);
             tp.setTextAlign(Paint.Align.CENTER);
-            while (size > 12f && tp.measureText(label) > tile.width() - 16f) {
+            // 先按磁贴尺寸取字号，再按实际文字宽度收缩，保证不溢出也不糊成小字
+            while (size > 13f && tp.measureText(label) > tile.width() - 12f) {
                 size *= 0.94f;
                 tp.setTextSize(size);
             }
@@ -802,7 +928,49 @@ public final class BoardCanvasRenderer {
 
     // ---------------------------------------------------------------- 布局
 
+    private static String layJson = null;
+    private static int layCfgCols = -1, layCfgRows = -1, layW = -1, layH = -1, layCardCount = -1;
+    private static final List<String> LAY_IDS = new ArrayList<>();
+    private static Layout layCache = null;
+
+    /**
+     * 布局解析缓存：原来每次绘制都要重新解析 layoutSlotsJson（编辑态拖动时每帧一次），
+     * 缓存后只有「布局 / 卡片集合 / 画布尺寸」变化时才真正解析。
+     */
     private static Layout layout(ConfigStore cfg, List<DataModels.Card> cards, int w, int h) {
+        String json = cfg.layoutSlotsJson == null ? "" : cfg.layoutSlotsJson;
+        Layout cached = layCache;
+        if (cached != null && layCfgCols == cfg.gridCols && layCfgRows == cfg.gridRows
+                && layW == w && layH == h && layCardCount == cards.size()
+                && json.equals(layJson) && sameCardIds(cards)) {
+            return cached;
+        }
+        Layout lay = buildLayout(cfg, cards, w, h);
+        layCache = lay;
+        layJson = json;
+        layCfgCols = cfg.gridCols;
+        layCfgRows = cfg.gridRows;
+        layW = w;
+        layH = h;
+        layCardCount = cards.size();
+        LAY_IDS.clear();
+        for (int i = 0; i < cards.size(); i++) {
+            String id = cards.get(i).id;
+            LAY_IDS.add(id == null ? "" : id);
+        }
+        return lay;
+    }
+
+    /** 仅在 layCardCount == cards.size() 时调用。 */
+    private static boolean sameCardIds(List<DataModels.Card> cards) {
+        for (int i = 0; i < LAY_IDS.size(); i++) {
+            String id = cards.get(i).id;
+            if (!LAY_IDS.get(i).equals(id == null ? "" : id)) return false;
+        }
+        return true;
+    }
+
+    private static Layout buildLayout(ConfigStore cfg, List<DataModels.Card> cards, int w, int h) {
         Layout lay = new Layout();
         List<Slot> parsed = null;
         if (cfg.layoutSlotsJson != null && cfg.layoutSlotsJson.length() > 2) {
@@ -829,13 +997,19 @@ public final class BoardCanvasRenderer {
                 parsed = null;
             }
         }
+        // 旧版自动布局把所有卡片挤在同一页：升级后自动改为「信息页 / 控制页」两页；
+        // 用户手动分过页（page > 0）则保留自己的排布。
+        if (parsed != null && !parsed.isEmpty() && legacySinglePage(parsed, cards)) {
+            parsed = null;
+        }
         if (parsed != null && !parsed.isEmpty()) {
             lay.cols = cfg.gridCols > 0 ? cfg.gridCols : 4;
-            lay.rows = cfg.gridRows > 0 ? cfg.gridRows : 4;
+            lay.rows = MAX_ROWS;
             int maxPage = 0;
             for (Slot s : parsed) maxPage = Math.max(maxPage, s.page);
-            lay.slots = parsed;
             lay.pages = maxPage + 1;
+            lay.slots = parsed;
+            fitTwoRows(lay, parsed);
             return lay;
         }
 
@@ -846,28 +1020,113 @@ public final class BoardCanvasRenderer {
             lay.slots = new ArrayList<>();
             return lay;
         }
-        int count = cards.size();
-        float ratio = h > 0 ? (float) w / (float) h : 1.7f;
-        int cols;
-        if (ratio >= 2.2f) cols = Math.min(count, 4);
-        else if (ratio >= 1.25f) cols = count <= 2 ? count : Math.min(count, 3);
-        else cols = count == 1 ? 1 : 2;
-        int rows = (count + cols - 1) / cols;
+        // 不要挤：按用途拆两页——第 1 页纯信息展示，第 2 页放带按钮的控制卡
+        List<DataModels.Card> info = new ArrayList<>();
+        List<DataModels.Card> ctrl = new ArrayList<>();
+        for (DataModels.Card c : cards) {
+            if (hasButton(c)) ctrl.add(c);
+            else info.add(c);
+        }
+        if (info.isEmpty() || ctrl.isEmpty()) {
+            info.addAll(ctrl);
+            ctrl.clear();
+        }
+        // 两页共用同一套网格，来回滑动时卡片尺寸不会跳变；列数按「每页最多卡片数」铺两行
+        int busiest = Math.max(info.size(), ctrl.size());
+        int cols = Math.min(busiest, Math.max(2, (busiest + 1) / 2));
+        int rows = busiest <= cols ? 1 : MAX_ROWS;
         lay.cols = cols;
         lay.rows = rows;
-        lay.pages = 1;
+        lay.pages = ctrl.isEmpty() ? 1 : 2;
         lay.slots = new ArrayList<>();
-        for (int i = 0; i < count; i++) {
-            Slot s = new Slot();
-            s.id = cards.get(i).id;
-            s.page = 0;
-            s.col = i % cols;
-            s.row = i / cols;
-            s.cs = 1;
-            s.rs = 1;
-            lay.slots.add(s);
+        int page = 0;
+        for (int g = 0; g < 2; g++) {
+            List<DataModels.Card> group = g == 0 ? info : ctrl;
+            if (group.isEmpty()) continue;
+            for (int i = 0; i < group.size(); i++) {
+                Slot s = new Slot();
+                s.id = group.get(i).id;
+                s.page = page;
+                s.col = i % cols;
+                s.row = Math.min(rows - 1, i / cols);
+                s.cs = 1;
+                s.rs = 1;
+                lay.slots.add(s);
+            }
+            page++;
         }
         return lay;
+    }
+
+    /** 卡片是否带可点按钮（决定它属于「控制页」还是「信息页」）。 */
+    private static boolean hasButton(DataModels.Card c) {
+        if (c == null || c.items == null) return false;
+        for (DataModels.CardItem it : c.items) {
+            if (it != null && "button".equals(it.type)) return true;
+        }
+        return false;
+    }
+
+    /** 保存布局是否属于「旧版单页自动布局」：全在 page 0，且信息卡与控制卡混在一起。 */
+    private static boolean legacySinglePage(List<Slot> slots, List<DataModels.Card> cards) {
+        boolean hasCtrl = false, hasInfo = false;
+        for (DataModels.Card c : cards) {
+            if (hasButton(c)) hasCtrl = true;
+            else hasInfo = true;
+        }
+        if (!hasCtrl || !hasInfo) return false;
+        for (Slot s : slots) {
+            if (s.page != 0) return false;
+        }
+        return true;
+    }
+
+    /**
+     * 把保存过的布局压进两行网格：历史默认布局是 3 行，网页编辑器也可能下发多行，
+     * 这里按「页 → 行 → 列」的视觉顺序重新铺排，行跨度统一压成 1。
+     */
+    private static void fitTwoRows(Layout lay, List<Slot> slots) {
+        boolean overflow = false;
+        for (Slot s : slots) {
+            if (s.rs > MAX_ROWS) s.rs = MAX_ROWS;
+            if (s.row + s.rs > MAX_ROWS) overflow = true;
+        }
+        if (!overflow) {
+            int need = 1;
+            for (Slot s : slots) need = Math.max(need, s.col + s.cs);
+            lay.cols = Math.max(lay.cols, need);
+            return;
+        }
+        Map<Integer, Integer> perPage = new HashMap<>();
+        for (Slot s : slots) {
+            Integer c = perPage.get(s.page);
+            perPage.put(s.page, (c == null ? 0 : c) + 1);
+        }
+        int busiest = 1;
+        for (Integer v : perPage.values()) busiest = Math.max(busiest, v);
+        final int cols = Math.max(lay.cols, (busiest + MAX_ROWS - 1) / MAX_ROWS);
+        java.util.Collections.sort(slots, new java.util.Comparator<Slot>() {
+            @Override
+            public int compare(Slot a, Slot b) {
+                if (a.page != b.page) return Integer.compare(a.page, b.page);
+                if (a.row != b.row) return Integer.compare(a.row, b.row);
+                return Integer.compare(a.col, b.col);
+            }
+        });
+        lay.cols = cols;
+        int lastPage = Integer.MIN_VALUE;
+        int idx = 0;
+        for (Slot s : slots) {
+            if (s.page != lastPage) {
+                lastPage = s.page;
+                idx = 0;
+            }
+            s.col = idx % cols;
+            s.row = Math.min(MAX_ROWS - 1, idx / cols);
+            s.cs = Math.max(1, Math.min(s.cs, cols - s.col));
+            s.rs = 1;
+            idx++;
+        }
     }
 
     // ---------------------------------------------------------------- 编辑态接口
@@ -978,13 +1237,20 @@ public final class BoardCanvasRenderer {
     /** 复用的画笔，避免每帧创建几十个 Paint 触发 GC 抖动。 */
     private static final Paint P_FILL = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Paint P_STROKE = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private static final Paint P_TEXT = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private static final Paint P_TEXT2 = new Paint(Paint.ANTI_ALIAS_FLAG);
+    /**
+     * 文字画笔轮转池：原来所有调用方共用同一个 P_TEXT，后一次 makeTextPaint 会悄悄改掉
+     * 前一次的字号/颜色，只靠调用顺序侥幸正确。改成池后每次调用拿到独立实例。
+     */
+    private static final Paint[] TEXT_PAINTS = new Paint[8];
+    private static int textPaintCursor = 0;
     private static final Paint VP_MAIN = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Paint VP_PRE = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Paint VP_SUF = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     static {
+        for (int i = 0; i < TEXT_PAINTS.length; i++) {
+            TEXT_PAINTS[i] = new Paint(Paint.ANTI_ALIAS_FLAG);
+        }
         VP_MAIN.setTypeface(Typeface.DEFAULT_BOLD);
         VP_PRE.setTypeface(Typeface.DEFAULT_BOLD);
         VP_SUF.setTypeface(Typeface.DEFAULT_BOLD);
@@ -1008,7 +1274,8 @@ public final class BoardCanvasRenderer {
     }
 
     private static Paint makeTextPaint(float size, int color, boolean bold) {
-        Paint paint = P_TEXT;
+        Paint paint = TEXT_PAINTS[textPaintCursor];
+        if (++textPaintCursor >= TEXT_PAINTS.length) textPaintCursor = 0;
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(color);
         paint.setTextSize(size);

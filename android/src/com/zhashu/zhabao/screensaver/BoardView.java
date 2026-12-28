@@ -36,6 +36,8 @@ public final class BoardView extends View implements DataModels.Listener {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private ExecutorService imgExec = Executors.newSingleThreadExecutor();
     private volatile Bitmap remoteBitmap;
+    /** 远程图贴图目标矩形：复用同一个 Rect，避免每帧 new。 */
+    private final Rect drawDstRect = new Rect();
     private volatile String cachedLocalIp = "127.0.0.1";
     private final Runnable clockTicker = new Runnable() {
         @Override
@@ -78,6 +80,7 @@ public final class BoardView extends View implements DataModels.Listener {
 
     // ---- 页面位图缓存（滑动时直接贴图，不重新排版绘制） ----
     private Bitmap[] pageBmps = null;
+    private boolean[] pageValid = null;
     private Map<String, RectF>[] pageActions = null;
     private Map<String, RectF>[] pageCards = null;
     private String pageBmpKey = "";
@@ -160,6 +163,7 @@ public final class BoardView extends View implements DataModels.Listener {
             velocityTracker = null;
         }
         BoardCanvasRenderer.endEdit();
+        BoardCanvasRenderer.releaseBackgroundCache();
         resetPageBitmaps();
         // 单线程池不会自己退出：DreamService 每次屏保都会新建一个 BoardView，
         // 不关掉就会不断累积常驻线程（长期 7×24 运行的内存隐患）。
@@ -185,35 +189,45 @@ public final class BoardView extends View implements DataModels.Listener {
             }
         }
         pageBmps = null;
+        pageValid = null;
         pageActions = null;
         pageCards = null;
         pageBmpKey = "";
     }
 
     @SuppressWarnings("unchecked")
-    private void ensurePageBitmaps(ConfigStore cfg, List<DataModels.Card> cards, int w, int h) {
+    private void ensurePageBitmaps(ConfigStore cfg, int w, int h) {
         String key = cfg.theme + "|" + cfg.layoutSlotsJson + "|" + cfg.gridCols + "x" + cfg.gridRows
                 + "|" + cfg.fontScale + "|" + cfg.headerStyle + "|" + w + "x" + h + "|" + dataStamp;
-        if (pageBmps == null || pageBmpW != w || pageBmpH != h || !key.equals(pageBmpKey)) {
+        if (pageBmps == null || pageBmpW != w || pageBmpH != h) {
             resetPageBitmaps();
             pageBmps = new Bitmap[12];
+            pageValid = new boolean[12];
             pageActions = new Map[12];
             pageCards = new Map[12];
             pageBmpKey = key;
             pageBmpW = w;
             pageBmpH = h;
+        } else if (!key.equals(pageBmpKey)) {
+            // 主题/布局/数据变化：内容作废但位图继续复用。
+            // 原来每次都 recycle + 重新分配 3 张全屏位图（1080p 约 24MB），数据刷新一次就抖一次。
+            pageBmpKey = key;
+            java.util.Arrays.fill(pageValid, false);
         }
         int cur = currentPage;
         if (cur < 0) cur = 0;
         if (cur >= pageBmps.length) return;
         // 当前页必须立即就绪；相邻页延后 120ms 再建，避免数据刷新时整屏卡一帧
-        if (pageBmps[cur] == null) buildPage(cur, cfg, cards, w, h);
+        // 卡片快照只在真的需要重建时才取，避免每帧都 snapshotAll + 排序
+        if (!pageValid[cur]) buildPage(cur, cfg, DataModels.Repository.get().snapshotAll(), w, h);
         scheduleNeighborBuild();
     }
 
-    private void ensurePageReady(ConfigStore cfg, List<DataModels.Card> cards, int page, int w, int h) {
+    private void ensurePageReady(ConfigStore cfg, int page, int w, int h) {
         if (pageBmps == null || page < 0 || page >= pageBmps.length) return;
-        if (pageBmps[page] == null) buildPage(page, cfg, cards, w, h);
+        if (!pageValid[page]) {
+            buildPage(page, cfg, DataModels.Repository.get().snapshotAll(), w, h);
+        }
     }
 
     private Runnable neighborBuildTask = null;
@@ -231,7 +245,7 @@ public final class BoardView extends View implements DataModels.Listener {
                 ConfigStore cfg = ConfigStore.get(getContext());
                 List<DataModels.Card> cards = DataModels.Repository.get().snapshotAll();
                 for (int q = Math.max(0, cur - 1); q <= Math.min(pc - 1, cur + 1); q++) {
-                    if (pageBmps[q] == null) buildPage(q, cfg, cards, getWidth(), getHeight());
+                    if (!pageValid[q]) buildPage(q, cfg, cards, getWidth(), getHeight());
                 }
                 invalidate();
             }
@@ -241,11 +255,21 @@ public final class BoardView extends View implements DataModels.Listener {
 
     private void buildPage(int page, ConfigStore cfg, List<DataModels.Card> cards, int w, int h) {
         try {
-            Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Bitmap b = pageBmps[page];
+            if (b == null || b.isRecycled() || b.getWidth() != w || b.getHeight() != h) {
+                b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                pageBmps[page] = b;
+            } else {
+                b.eraseColor(Color.TRANSPARENT);
+            }
             BoardCanvasRenderer.drawPageToBitmap(b, cfg, cards, page);
-            pageBmps[page] = b;
-            pageActions[page] = new java.util.HashMap<>(BoardCanvasRenderer.ACTION_HITS);
-            pageCards[page] = new java.util.HashMap<>(BoardCanvasRenderer.CARD_HITS);
+            if (pageActions[page] == null) pageActions[page] = new java.util.HashMap<>();
+            else pageActions[page].clear();
+            pageActions[page].putAll(BoardCanvasRenderer.ACTION_HITS);
+            if (pageCards[page] == null) pageCards[page] = new java.util.HashMap<>();
+            else pageCards[page].clear();
+            pageCards[page].putAll(BoardCanvasRenderer.CARD_HITS);
+            pageValid[page] = true;
         } catch (Throwable ignored) {
         }
     }
@@ -293,9 +317,8 @@ public final class BoardView extends View implements DataModels.Listener {
                 // 开始滑动前把目标页位图补齐，保证手指拖过去就已有画面（不会闪空白）
                 int w = getWidth(), h = getHeight();
                 ConfigStore cfg = ConfigStore.get(getContext());
-                List<DataModels.Card> cards = DataModels.Repository.get().snapshotAll();
-                ensurePageBitmaps(cfg, cards, w, h);
-                ensurePageReady(cfg, cards, dx < 0 ? currentPage + 1 : currentPage - 1, w, h);
+                ensurePageBitmaps(cfg, w, h);
+                ensurePageReady(cfg, dx < 0 ? currentPage + 1 : currentPage - 1, w, h);
             }
             if (swiping) {
                 boolean atFirst = currentPage <= 0 && dx > 0;
@@ -755,11 +778,11 @@ public final class BoardView extends View implements DataModels.Listener {
 
         ConfigStore cfg = ConfigStore.get(getContext());
         if ("remote_image".equals(cfg.renderMode) && remoteBitmap != null && !remoteBitmap.isRecycled()) {
-            canvas.drawBitmap(remoteBitmap, null, new Rect(0, 0, w, h), null);
+            drawDstRect.set(0, 0, w, h);
+            canvas.drawBitmap(remoteBitmap, null, drawDstRect, null);
             return;
         }
 
-        List<DataModels.Card> cards = DataModels.Repository.get().snapshotAll();
         if (currentPage >= BoardCanvasRenderer.PAGE_COUNT) {
             currentPage = Math.max(0, BoardCanvasRenderer.PAGE_COUNT - 1);
             scrollDx = 0f;
@@ -770,16 +793,17 @@ public final class BoardView extends View implements DataModels.Listener {
 
         if (BoardCanvasRenderer.editing) {
             // 编辑态实时绘制（需要拖动预览与虚线描边）
-            BoardCanvasRenderer.render(canvas, w, h, cfg, cards, cachedLocalIp, currentPage, scrollDx);
+            BoardCanvasRenderer.render(canvas, w, h, cfg,
+                    DataModels.Repository.get().snapshotAll(), cachedLocalIp, currentPage, scrollDx);
         } else {
             // 常规态：每页预渲染成位图，滑动时直接贴图，落位后也不再重画，避免「整页刷新」
-            ensurePageBitmaps(cfg, cards, w, h);
+            ensurePageBitmaps(cfg, w, h);
             BoardCanvasRenderer.drawBackgroundOnly(canvas, w, h, cfg);
             int pc = BoardCanvasRenderer.PAGE_COUNT;
             for (int q = Math.max(0, currentPage - 1); q <= Math.min(pc - 1, currentPage + 1); q++) {
                 if (q < 0 || q >= pageBmps.length) continue;
                 Bitmap b = pageBmps[q];
-                if (b == null || b.isRecycled()) continue;
+                if (b == null || b.isRecycled() || !pageValid[q]) continue;
                 canvas.drawBitmap(b, (q - currentPage) * (float) w + scrollDx, 0f, null);
             }
             // 命中区域用当前页快照，保证按钮点击准确
