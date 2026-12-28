@@ -255,8 +255,7 @@ float titleSize = 15.5f;
 | 编辑态 | 虚线描边 + 缩放手柄 + 取消/完成胶囊（高 44px），取消提示「布局未保存」 |
 | 稳定性 | 反复切主题、翻页、进出编辑态无崩溃；无 ANR |
 
-截图见 `C:\Users\11409\Documents\Trae-CN\default\.screenshots\`：
-`ui150_final_p1.png`、`ui150_final_p2.png`、`ui150_tech_p1.png`、`ui150_oled_p1.png`、`ui150_edit_p2.png`。
+验收截图（本地留存，未随仓库分发）：`ui150_final_p1.png`、`ui150_final_p2.png`、`ui150_tech_p1.png`、`ui150_oled_p1.png`、`ui150_edit_p2.png`。
 
 ---
 

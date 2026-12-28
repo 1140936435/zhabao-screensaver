@@ -6,11 +6,24 @@ set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$DIR/.." && pwd)"
 
-SDK="${ANDROID_SDK_ROOT:-C:/Users/11409/androidsdk}"
-JAVA_HOME="${JAVA_HOME:-C:/Users/11409/androidsdk/jdk-17.0.21.1+2}"
-export JAVA_HOME
-PATH="/c/Users/11409/androidsdk/jdk-17.0.21.1+2/bin:$PATH"
-export PATH
+# SDK 查找顺序：ANDROID_SDK_ROOT → ANDROID_HOME → 常见安装位置
+SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+if [ -z "$SDK" ]; then
+  for candidate in "$LOCALAPPDATA/Android/Sdk" "/c/Android/Sdk" "$HOME/Android/Sdk"; do
+    if [ -d "$candidate" ]; then SDK="$candidate"; break; fi
+  done
+fi
+if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
+  echo "未找到 Android SDK：请设置 ANDROID_SDK_ROOT 指向 SDK 目录（需含 build-tools 与 platforms/android-30）" >&2
+  exit 1
+fi
+if [ -z "${JAVA_HOME:-}" ] && ! command -v javac >/dev/null 2>&1; then
+  echo "未找到 JDK：请设置 JAVA_HOME 或把 javac 加入 PATH（JDK 11+）" >&2
+  exit 1
+fi
+if [ -n "${JAVA_HOME:-}" ]; then
+  export PATH="$JAVA_HOME/bin:$PATH"
+fi
 
 BT="$SDK/build-tools/30.0.3"
 PLAT="$SDK/platforms/android-30/android.jar"
