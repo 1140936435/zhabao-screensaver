@@ -10,7 +10,8 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.Calendar;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.Locale;
 
 /**
@@ -148,6 +149,14 @@ public final class DataFetcher {
             if (elec.has("auto_pay")) cfg.elecAutoPay = elec.optBoolean("auto_pay", cfg.elecAutoPay);
             String u = optText(elec, "month_usage");
             if (!u.isEmpty()) cfg.elecUsage = u;
+            cfg.elecUsageThisMonth = optUsage(elec, "current_month_usage", cfg.elecUsageThisMonth);
+            cfg.elecUsageWeek = optUsage(elec, "week_usage", cfg.elecUsageWeek);
+            JSONArray dayList = elec.optJSONArray("days");
+            if (dayList != null) {
+                double[] sums = sumUsageDays(dayList);
+                if (cfg.elecUsageThisMonth < 0 && sums[0] >= 0) cfg.elecUsageThisMonth = sums[0];
+                if (cfg.elecUsageWeek < 0 && sums[1] >= 0) cfg.elecUsageWeek = sums[1];
+            }
         }
 
         JSONObject gas = root.optJSONObject("gas");
@@ -236,27 +245,76 @@ public final class DataFetcher {
         card.priority = 10;
         card.updatedAtMs = System.currentTimeMillis();
 
-        int dayOfMonth = Math.max(1, Calendar.getInstance().get(Calendar.DAY_OF_MONTH));
-
-        card.items.add(makeUtilityItem("电费", cfg.elecBalance, cfg.elecUsage, cfg.elecMonthCost, cfg.elecAutoPay, dayOfMonth));
-        card.items.add(makeUtilityItem("燃气", cfg.gasBalance, cfg.gasUsage, cfg.gasMonthCost, cfg.gasAutoPay, dayOfMonth));
+        card.items.add(makeUtilityItem("电费", cfg.elecBalance, cfg.elecUsage, cfg.elecMonthCost,
+                cfg.elecUsageThisMonth, cfg.elecUsageWeek, cfg.elecAutoPay));
+        card.items.add(makeUtilityItem("燃气", cfg.gasBalance, cfg.gasUsage, cfg.gasMonthCost,
+                -1, -1, cfg.gasAutoPay));
         return card;
     }
 
+    /** 读取用电量字段：兼容数字与 "12.6 kWh" 文本；缺失或解析不了时保留原值。 */
+    private static double optUsage(JSONObject o, String key, double fallback) {
+        if (o == null || !o.has(key)) return fallback;
+        Object v = o.opt(key);
+        if (v == null || JSONObject.NULL.equals(v)) return fallback;
+        String s = String.valueOf(v).replaceAll("[^0-9.\\-]", "");
+        if (s.isEmpty()) return fallback;
+        try {
+            return Double.parseDouble(s);
+        } catch (Throwable t) {
+            return fallback;
+        }
+    }
+
+    /** 由每日电量数组累加「本月」与「近 7 天」：返回 {本月, 近7天}，-1 表示无可用数据。 */
+    private static double[] sumUsageDays(JSONArray days) {
+        double month = -1;
+        double week = -1;
+        String monthPrefix = new SimpleDateFormat("yyyy-MM", Locale.CHINA).format(new Date());
+        String weekFrom = new SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
+                .format(new Date(System.currentTimeMillis() - 6L * 86400000L));
+        for (int i = 0; i < days.length(); i++) {
+            JSONObject d = days.optJSONObject(i);
+            if (d == null) continue;
+            String date = d.optString("date", "").trim();
+            if (date.isEmpty()) continue;
+            double kwh = optUsage(d, "usage", optUsage(d, "kwh", -1));
+            if (kwh < 0) continue;
+            if (date.startsWith(monthPrefix)) month = Math.max(0, month) + kwh;
+            if (date.compareTo(weekFrom) >= 0) week = Math.max(0, week) + kwh;
+        }
+        return new double[]{month, week};
+    }
+
+    /** 账单覆盖天数：余额可用天数按「整月 30 天」估算，避免月初分母只有 1~3 天导致误报。 */
+    private static final double BILLING_DAYS = 30.0;
+
     private static DataModels.CardItem makeUtilityItem(
-            String name, double balance, String usage, double monthCost, boolean autoPay, int dayOfMonth) {
+            String name, double balance, String usage, double monthCost,
+            double usageThisMonth, double usageWeek, boolean autoPay) {
         if (balance < 0) {
             return DataModels.CardItem.progress(name, "待录入", "手机扫码配置页录入", 0f, "muted");
         }
         String val = String.format(Locale.CHINA, "¥%.2f", balance);
         float daysLeft = 30f;
         if (monthCost > 0.1) {
-            double daily = monthCost / Math.max(1.0, (double) dayOfMonth);
+            double daily = monthCost / BILLING_DAYS;
             daysLeft = (float) Math.max(0.0, balance / Math.max(0.01, daily));
         }
         StringBuilder sub = new StringBuilder();
         boolean isElec = "电费".equals(name);
-        if (usage != null && !usage.isEmpty()) {
+        // 数据源给了「本月 / 近 7 天」电量时优先展示，此时省略上期电费，避免一行塞不下
+        boolean fresh = isElec && (usageThisMonth >= 0 || usageWeek >= 0);
+        if (fresh) {
+            if (usageThisMonth >= 0) {
+                sub.append(String.format(Locale.CHINA, "本月%.1f度", usageThisMonth));
+            }
+            if (usageWeek >= 0) {
+                if (sub.length() > 0) sub.append(" · ");
+                sub.append(String.format(Locale.CHINA, "近7天%.0f度", usageWeek));
+            }
+            sub.append(" · ");
+        } else if (usage != null && !usage.isEmpty()) {
             if (isElec) {
                 // 国网返回的 44 kWh 为上月电量，与桌面端口径保持一致
                 sub.append("上月")
@@ -267,7 +325,7 @@ public final class DataFetcher {
                 sub.append(usage).append(" · ");
             }
         }
-        if (isElec && monthCost > 0.1) {
+        if (isElec && !fresh && monthCost > 0.1) {
             sub.append(String.format(Locale.CHINA, "上期¥%.2f · ", monthCost));
         }
         if (monthCost > 0.1) {

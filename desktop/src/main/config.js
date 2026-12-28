@@ -29,6 +29,9 @@ const DEFAULTS = {
   elecUsage: '',
   elecMonthCost: 0,
   elecAutoPay: false,
+  // 数据源下发的「本月累计用电 / 近 7 天用电」（度），-1 表示未提供
+  elecUsageThisMonth: -1,
+  elecUsageWeek: -1,
   elecSource: '',
   elecSourceAt: 0,
   gasBalance: -1,

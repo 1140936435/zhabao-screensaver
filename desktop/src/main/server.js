@@ -209,6 +209,8 @@ function createApiServer(ctx) {
         if (body.month_usage != null) patch.elecUsage = String(body.month_usage);
         if (body.month_cost != null) patch.elecMonthCost = Number(body.month_cost);
         if (body.auto_pay != null) patch.elecAutoPay = !!body.auto_pay;
+        if (body.current_month_usage != null) patch.elecUsageThisMonth = Number(body.current_month_usage);
+        if (body.week_usage != null) patch.elecUsageWeek = Number(body.week_usage);
       } else if (type === 'gas' || type === 'ran') {
         if (body.balance != null) patch.gasBalance = Number(body.balance);
         if (body.month_usage != null) patch.gasUsage = String(body.month_usage);

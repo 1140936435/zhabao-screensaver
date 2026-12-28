@@ -47,6 +47,10 @@ public final class ConfigStore {
     public String elecUsage = "";
     public double elecMonthCost = 0;
     public boolean elecAutoPay = false;
+    /** 本月累计用电（度），<0 表示数据源未提供。 */
+    public double elecUsageThisMonth = -1;
+    /** 近 7 天用电（度），<0 表示数据源未提供。 */
+    public double elecUsageWeek = -1;
 
     public double gasBalance = -1;
     public String gasUsage = "";
@@ -165,6 +169,8 @@ public final class ConfigStore {
         if (obj.has("elec_usage")) elecUsage = obj.optString("elec_usage", elecUsage);
         if (obj.has("elec_month_cost")) elecMonthCost = obj.optDouble("elec_month_cost", elecMonthCost);
         if (obj.has("elec_auto_pay")) elecAutoPay = obj.optBoolean("elec_auto_pay", elecAutoPay);
+        if (obj.has("elec_usage_this_month")) elecUsageThisMonth = obj.optDouble("elec_usage_this_month", elecUsageThisMonth);
+        if (obj.has("elec_usage_week")) elecUsageWeek = obj.optDouble("elec_usage_week", elecUsageWeek);
 
         if (obj.has("gas_balance")) gasBalance = obj.optDouble("gas_balance", gasBalance);
         if (obj.has("gas_usage")) gasUsage = obj.optString("gas_usage", gasUsage);
@@ -254,6 +260,8 @@ public final class ConfigStore {
             obj.put("elec_usage", elecUsage);
             obj.put("elec_month_cost", elecMonthCost);
             obj.put("elec_auto_pay", elecAutoPay);
+            obj.put("elec_usage_this_month", elecUsageThisMonth);
+            obj.put("elec_usage_week", elecUsageWeek);
 
             obj.put("gas_balance", gasBalance);
             obj.put("gas_usage", gasUsage);

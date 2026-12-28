@@ -8,6 +8,34 @@ const Monitor = require('./monitor');
 
 const EXTERNAL_FILE = 'ext_cards.json';
 
+/** 读取网关下发的用电量：兼容数字与 "12.6 kWh" 文本，缺失返回 -1。 */
+function pickUsage(obj, key) {
+  if (!obj || obj[key] == null) return -1;
+  const n = Number(String(obj[key]).replace(/[^0-9.-]/g, ''));
+  return Number.isFinite(n) ? n : -1;
+}
+
+/** 由每日电量数组累加「本月」与「近 7 天」（天数为 0 的日期忽略）。 */
+function sumUsageDays(days) {
+  const now = new Date();
+  const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const weekFrom = new Date(now.getTime() - 6 * 86400000);
+  const weekFromKey = `${weekFrom.getFullYear()}-${String(weekFrom.getMonth() + 1).padStart(2, '0')}-${String(
+    weekFrom.getDate()
+  ).padStart(2, '0')}`;
+  let month = -1;
+  let week = -1;
+  for (const d of days) {
+    if (!d || !d.date) continue;
+    const date = String(d.date).trim();
+    const kwh = pickUsage(d, 'usage') >= 0 ? pickUsage(d, 'usage') : pickUsage(d, 'kwh');
+    if (kwh < 0) continue;
+    if (date.startsWith(monthPrefix)) month = Math.max(0, month) + kwh;
+    if (date >= weekFromKey) week = Math.max(0, week) + kwh;
+  }
+  return { month, week };
+}
+
 /**
  * 卡片仓库 + 刷新调度：与 Android 版 DataModels.Repository / DataFetcher 等价，
  * 额外承载桌面端「本机监控」卡片与组件（窗口）配置。
@@ -202,6 +230,15 @@ class Store {
       if (elec.month_cost != null) cfg.elecMonthCost = Number(elec.month_cost);
       if (elec.auto_pay != null) cfg.elecAutoPay = !!elec.auto_pay;
       if (elec.month_usage != null) cfg.elecUsage = String(elec.month_usage);
+      const month = pickUsage(elec, 'current_month_usage');
+      if (month >= 0) cfg.elecUsageThisMonth = month;
+      const week = pickUsage(elec, 'week_usage');
+      if (week >= 0) cfg.elecUsageWeek = week;
+      if (Array.isArray(elec.days)) {
+        const sum = sumUsageDays(elec.days);
+        if (month < 0 && sum.month >= 0) cfg.elecUsageThisMonth = sum.month;
+        if (week < 0 && sum.week >= 0) cfg.elecUsageWeek = sum.week;
+      }
     }
     const gas = root.gas || null;
     if (gas) {

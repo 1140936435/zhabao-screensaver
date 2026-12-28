@@ -35,26 +35,33 @@ function button(label, action, level = 'ok') {
   return { type: 'button', label, value: '', action, level };
 }
 
+/** 账单覆盖天数：余额可用天数按「整月 30 天」估算，避免月初分母只有 1~3 天导致误报。 */
+const BILLING_DAYS = 30;
+
 /** 电费/燃气：余额 + 日均推算可用天数 + 预警着色（与 Android 版逻辑一致）。 */
-function utilityItem(name, balance, usage, monthCost, autoPay, source) {
+function utilityItem(name, balance, usage, monthCost, usageThisMonth, usageWeek, autoPay, source) {
   if (!(Number(balance) >= 0)) {
     return progress(name, '待录入', '控制中心可录入金额', 0, 'muted');
   }
-  const dayOfMonth = Math.max(1, new Date().getDate());
   const val = `¥${Number(balance).toFixed(2)}`;
   let daysLeft = 30;
   if (monthCost > 0.1) {
-    const daily = monthCost / Math.max(1, dayOfMonth);
+    const daily = monthCost / BILLING_DAYS;
     daysLeft = Math.max(0, balance / Math.max(0.01, daily));
   }
   const parts = [];
   const isElec = name === '电费';
-  if (usage) {
+  // 数据源给了「本月 / 近 7 天」电量时优先展示，此时省略上期电费，避免一行塞不下
+  const fresh = isElec && (usageThisMonth >= 0 || usageWeek >= 0);
+  if (fresh) {
+    if (usageThisMonth >= 0) parts.push(`本月${Number(usageThisMonth).toFixed(1)}度`);
+    if (usageWeek >= 0) parts.push(`近7天${Math.round(Number(usageWeek))}度`);
+  } else if (usage) {
     // 国网给的 44 kWh 是上月电量，不是本月；电费额外展示上期电费
     const u = String(usage).trim();
     parts.push(isElec ? `上月${u.replace(/\s*kWh/i, '').trim()}度` : u);
   }
-  if (isElec && monthCost > 0.1) parts.push(`上期¥${Number(monthCost).toFixed(2)}`);
+  if (isElec && !fresh && monthCost > 0.1) parts.push(`上期¥${Number(monthCost).toFixed(2)}`);
   parts.push(monthCost > 0.1 ? `约${Math.round(daysLeft)}天` : '正常计费');
   if (autoPay) parts.push('自动充');
   if (source) parts.push(source);
@@ -83,8 +90,17 @@ function buildUtilityCard(cfg, dsState) {
     subtitle = `${cfg.city} · 网上国网实时 · ${hh}:${mm} 更新`;
   }
   return card('utility', '电费与燃气', subtitle, 10, [
-    utilityItem('电费', cfg.elecBalance, cfg.elecUsage, cfg.elecMonthCost, cfg.elecAutoPay, realElec ? '国网实时余额' : ''),
-    utilityItem('燃气', cfg.gasBalance, cfg.gasUsage, cfg.gasMonthCost, cfg.gasAutoPay)
+    utilityItem(
+      '电费',
+      cfg.elecBalance,
+      cfg.elecUsage,
+      cfg.elecMonthCost,
+      Number(cfg.elecUsageThisMonth),
+      Number(cfg.elecUsageWeek),
+      cfg.elecAutoPay,
+      realElec ? '国网实时余额' : ''
+    ),
+    utilityItem('燃气', cfg.gasBalance, cfg.gasUsage, cfg.gasMonthCost, -1, -1, cfg.gasAutoPay)
   ]);
 }
 

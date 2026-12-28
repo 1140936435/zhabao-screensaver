@@ -118,12 +118,21 @@
   "balance": 128.50,
   "month_usage": "312 kWh",
   "month_cost": 186.40,
-  "auto_pay": true
+  "auto_pay": true,
+  "current_month_usage": 12.6,
+  "week_usage": 9.8,
+  "days": [
+    { "date": "2026-12-22", "usage": 1.2 },
+    { "date": "2026-12-23", "usage": 1.4 }
+  ]
 }
 ```
 
 - `type`：`electricity`（电费）/ `gas`（燃气）/ `water`（水费）。
 - 可单独只传 `balance`，看板自动按日均推算可撑天数并变色预警。
+- `month_usage`：历史上是「上月用电量」，卡片显示为「上月 44 度」。
+- `current_month_usage`：**本月累计用电**（度），`week_usage`：**近 7 天用电**（度）。两者只要有值，电费卡片优先显示「本月 X 度 · 近7天 Y 度 · 约 N 天」，并自动省略「上期 ¥」避免一行过长。
+- `days`：可选的每日电量数组（`date` 为 `yyyy-MM-dd`，`usage` 单位度，也接受 `kwh`）。未直接下发上面两个字段时，看板会按日期自行累加出本月与近 7 天电量。
 - 推送 `water` 有效余额时会自动清除 `water_stale`（数据陈旧）状态。
 
 ---
