@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;" />
+  <title>渣宝桌面看板</title>
+  <link rel="stylesheet" href="../shared/tokens.css" />
+  <link rel="stylesheet" href="../shared/cards.css" />
+  <link rel="stylesheet" href="board.css" />
+</head>
+<body>
+  <div class="board-shell">
+    <div class="board-drag" aria-hidden="true"></div>
+    <header class="board-hd">
+      <span class="board-logo" data-ic="panel"></span>
+      <div class="board-title">
+        <strong>渣宝桌面</strong>
+        <span id="boardMeta">正在连接…</span>
+      </div>
+      <div class="board-tools">
+        <button class="tool" id="btnRefresh" title="立即刷新数据（Ctrl+Alt+R）"><span data-ic="refresh"></span><em>刷新</em></button>
+        <button class="tool" id="btnPin" title="保持在最前"><span data-ic="pin"></span><em>置顶</em></button>
+        <button class="tool" id="btnManage" title="分区与数据源设置"><span data-ic="gear"></span><em>设置</em></button>
+        <button class="tool icon-only" id="btnHide" title="收起到托盘（Ctrl+Alt+H）"><span data-ic="close"></span></button>
+      </div>
+    </header>
+    <main class="board-body" id="boardBody">
+      <div class="board-empty">正在加载看板…</div>
+    </main>
+    <footer class="board-ft">
+      <span id="ftLeft">统一面板</span>
+      <span id="ftRight">--:--</span>
+    </footer>
+  </div>
+
+  <script src="../shared/icons.js"></script>
+  <script src="../shared/scale.js"></script>
+  <script src="../shared/cardview.js"></script>
+  <script src="board.js"></script>
+</body>
+</html>

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'" />
+    <title>渣宝桌面 · 设置</title>
+    <link rel="stylesheet" href="../shared/tokens.css" />
+    <link rel="stylesheet" href="../shared/cards.css" />
+    <link rel="stylesheet" href="panel.css" />
+  </head>
+  <body>
+    <div class="app">
+      <aside class="side">
+        <div class="brand">
+          <span class="logo" id="brandLogo"></span>
+          <div class="brand-txt">
+            <h1>渣宝桌面</h1>
+            <p>统一面板设置</p>
+          </div>
+        </div>
+        <nav class="nav" id="nav">
+          <button class="navitem active" data-view="sections"><span class="ni" data-icon="chip"></span><span>分区与卡片</span></button>
+          <button class="navitem" data-view="cards"><span class="ni" data-icon="chip"></span><span>模块与推送</span></button>
+          <button class="navitem" data-view="datasource"><span class="ni" data-icon="net"></span><span>数据源与主题</span></button>
+          <button class="navitem" data-view="test"><span class="ni" data-icon="monitor"></span><span>本机自检</span></button>
+          <button class="navitem" data-view="about"><span class="ni" data-icon="info"></span><span>关于与快捷键</span></button>
+        </nav>
+        <div class="side-foot">
+          <div class="sf-row"><span class="dot" id="connDot"></span><span id="footVersion">v1.0.0</span></div>
+          <div class="sf-sub" id="footApi">本地接口 :8899</div>
+        </div>
+      </aside>
+
+      <main class="main">
+        <header class="topbar">
+          <div class="crumb">
+            <h2 id="viewTitle">分区与卡片</h2>
+            <p id="viewSub">管理桌面看板中的功能分区、卡片归属、顺序与折叠状态</p>
+          </div>
+          <div class="pills" id="pills"></div>
+          <div class="wctl">
+            <button class="wbtn" id="btnRefresh" title="刷新数据 (Ctrl+Alt+R)"></button>
+            <button class="wbtn" id="btnMin" title="最小化"></button>
+            <button class="wbtn danger" id="btnClose" title="关闭主面板到托盘"></button>
+          </div>
+        </header>
+
+        <div class="views">
+          <section class="view active" data-view="sections"><div id="sectionsView"></div></section>
+          <section class="view" data-view="cards"><div id="cardsView"></div></section>
+          <section class="view" data-view="datasource"><div id="datasourceView"></div></section>
+          <section class="view" data-view="test"><div id="testView"></div></section>
+          <section class="view" data-view="about"><div id="aboutView"></div></section>
+        </div>
+      </main>
+    </div>
+    <div class="toast" id="toast"></div>
+    <script src="../shared/icons.js"></script>
+    <script src="../shared/cardview.js"></script>
+    <script src="panel.js"></script>
+  </body>
+</html>

@@ -1,0 +1,68 @@
+{
+  "name": "zhabao-desktop",
+  "version": "1.0.0",
+  "description": "渣宝桌面 · 桌面组件化看板（Windows）",
+  "main": "src/main/main.js",
+  "author": "zhashu",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.js",
+    "dist": "electron-builder --win --x64",
+    "portable": "electron-builder --win portable --x64"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.zhashu.zhabao.desktop",
+    "productName": "ZhaBaoDesk",
+    "copyright": "Copyright © 2026 zhashu",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "!**/*.map"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "渣宝桌面",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "artifactName": "ZhaBaoDesk-${version}-Setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "ZhaBaoDesk-${version}-Portable.${ext}"
+    }
+  },
+  "dependencies": {
+    "sm-crypto": "^0.5.9"
+  }
+}

@@ -1,0 +1,358 @@
+/* 卡片组件（与 Android Canvas 卡片同构：图标 chip → 标题 → 主数值 → 副行 → 进度 → 按钮磁贴） */
+
+.cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 268px), 1fr));
+  grid-auto-rows: minmax(190px, 1fr);
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--c-pad, 14px);
+  border-radius: var(--r-lg);
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  overflow: hidden;
+  --card-accent: var(--accent);
+  transition: border-color 0.18s var(--ease), background 0.18s var(--ease);
+}
+
+.card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(120% 90% at 6% 0%, color-mix(in srgb, var(--card-accent) 16%, transparent), transparent 62%);
+  pointer-events: none;
+}
+
+[data-tech="1"] .card::after {
+  content: "";
+  position: absolute;
+  left: var(--c-pad, 14px);
+  top: 5px;
+  width: min(22%, 96px);
+  height: 2px;
+  border-radius: 2px;
+  background: var(--card-accent);
+  opacity: 0.66;
+}
+
+.card:hover {
+  border-color: color-mix(in srgb, var(--card-accent) 34%, var(--card-border));
+}
+
+.card.is-stale {
+  opacity: 0.62;
+}
+
+.card-hd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  position: relative;
+  z-index: 1;
+}
+
+.chip {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--card-accent) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--card-accent) 22%, transparent);
+  color: color-mix(in srgb, var(--card-accent) 82%, white);
+}
+
+.chip .ic {
+  width: 19px;
+  height: 19px;
+}
+
+.ttl {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ttl h3 {
+  margin: 0;
+  font-size: var(--type-title);
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ttl p {
+  margin: 0;
+  font-size: var(--type-caption);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card-badge {
+  margin-left: auto;
+  flex: 0 0 auto;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent);
+}
+
+.stats {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: 10px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.stats[data-layout="cols"] {
+  flex-direction: row;
+  align-items: stretch;
+}
+
+.stats[data-layout="rows"] {
+  flex-direction: column;
+}
+
+.stat {
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  justify-content: center;
+}
+
+.stats[data-layout="cols"] .stat + .stat {
+  border-left: 1px solid color-mix(in srgb, var(--text-main) 9%, transparent);
+  padding-left: 10px;
+}
+
+.stats[data-layout="rows"] .stat {
+  flex: 0 0 auto;
+  padding: 3px 0;
+}
+
+.stats[data-layout="rows"] .stat + .stat {
+  border-top: 1px solid color-mix(in srgb, var(--text-main) 7%, transparent);
+}
+
+.lbl {
+  font-size: var(--type-label);
+  color: var(--text-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lbl .mini-badge {
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 999px;
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--text-main) 10%, transparent);
+}
+
+.val {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  font-size: var(--val-size, var(--metric-m));
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.6px;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.val .pre {
+  font-size: 0.54em;
+  font-weight: 600;
+  margin-right: 1px;
+  opacity: 0.92;
+}
+
+.val .suf {
+  font-size: 0.46em;
+  font-weight: 600;
+  margin-left: 2px;
+  color: var(--text-sub);
+}
+
+.stat[data-level="warn"] .val {
+  color: var(--warn);
+}
+.stat[data-level="crit"] .val {
+  color: var(--crit);
+}
+.stat[data-level="muted"] .val {
+  color: var(--text-muted);
+}
+
+.sub {
+  font-size: var(--type-caption);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bar {
+  margin-top: 6px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--track);
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--card-accent);
+  transition: width 0.45s var(--ease);
+}
+
+.stat[data-level="warn"] .bar i {
+  background: var(--warn);
+}
+.stat[data-level="crit"] .bar i {
+  background: var(--crit);
+}
+
+/* 宽卡片 + 3 项以上：两列网格，信息密度与字号都更舒服 */
+.stats[data-layout="grid"] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 14px;
+  align-content: stretch;
+  overflow: hidden;
+}
+
+.stats[data-layout="grid"] .stat {
+  padding: 3px 0;
+  justify-content: center;
+}
+
+.stats[data-layout="grid"] .stat:nth-child(n + 3) {
+  border-top: 1px solid color-mix(in srgb, var(--text-main) 7%, transparent);
+  padding-top: 7px;
+}
+
+.stats[data-layout="grid"] .stat:nth-child(even) {
+  border-left: 1px solid color-mix(in srgb, var(--text-main) 9%, transparent);
+  padding-left: 12px;
+}
+
+/* 矮卡片（横向压扁）：一排「标签 + 数值」统计条，隐藏进度条 */
+.stats[data-layout="strip"] {
+  flex-direction: row;
+  gap: 12px;
+  align-items: stretch;
+  overflow: hidden;
+}
+
+.stats[data-layout="strip"] .stat {
+  flex: 1 1 0;
+  justify-content: center;
+  padding: 0;
+}
+
+.stats[data-layout="strip"] .stat + .stat {
+  border-top: none;
+  border-left: 1px solid color-mix(in srgb, var(--text-main) 9%, transparent);
+  padding-left: 12px;
+}
+
+.stats[data-layout="strip"] .bar {
+  display: none;
+}
+
+.btns {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  flex: 0 0 auto;
+}
+
+.btn {
+  height: 34px;
+  padding: 0 6px;
+  border-radius: 10px;
+  font-size: var(--type-label);
+  font-weight: 600;
+  color: color-mix(in srgb, var(--card-accent) 72%, white);
+  background: color-mix(in srgb, var(--card-accent) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--card-accent) 30%, transparent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: transform 0.12s var(--ease), background 0.16s var(--ease);
+}
+
+.btn:hover {
+  background: color-mix(in srgb, var(--card-accent) 26%, transparent);
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btn.is-busy {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.empty-hint {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: var(--type-label);
+  text-align: center;
+  padding: 18px;
+}
+
+.empty-hint strong {
+  color: var(--text-sub);
+  font-size: var(--type-title);
+  font-weight: 600;
+}

@@ -1,0 +1,376 @@
+/* 桌面看板：独立窗口铺满，字号 / 按钮 / 间距按 --scale 等比缩放（由 board.js 计算） */
+
+html,
+body {
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+}
+
+.board-shell {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  max-height: 100%;
+  background: linear-gradient(165deg, rgba(22, 25, 32, 0.9), rgba(6, 7, 11, 0.86));
+  border-radius: calc(16px * var(--scale, 1));
+  overflow: hidden;
+}
+
+/* 只保留卡片本体：顶栏和底栏隐藏，窗口靠顶部 10px 的透明区域拖动 */
+.board-hd,
+.board-ft {
+  display: none !important;
+}
+
+.board-drag {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 10px;
+  z-index: 99;
+  -webkit-app-region: drag;
+}
+
+/* ---------------------------------------------------------------- 顶栏 */
+
+.board-hd {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: calc(9px * var(--scale, 1));
+  padding: calc(7px * var(--scale, 1)) calc(12px * var(--scale, 1));
+  border-bottom: none;
+  background: transparent;
+  -webkit-app-region: drag;
+}
+
+.board-logo {
+  flex: 0 0 auto;
+  width: calc(28px * var(--scale, 1));
+  height: calc(28px * var(--scale, 1));
+  border-radius: calc(9px * var(--scale, 1));
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+.board-logo .ic {
+  width: calc(17px * var(--scale, 1));
+  height: calc(17px * var(--scale, 1));
+}
+
+.board-title {
+  display: flex;
+  align-items: baseline;
+  gap: calc(8px * var(--scale, 1));
+  min-width: 0;
+}
+
+.board-title strong {
+  font-size: calc(13px * var(--scale, 1));
+  font-weight: 650;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+}
+
+.board-title span {
+  font-size: calc(11px * var(--scale, 1));
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.board-tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--scale, 1));
+  -webkit-app-region: no-drag;
+}
+
+.tool {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(5px * var(--scale, 1));
+  height: calc(26px * var(--scale, 1));
+  padding: 0 calc(9px * var(--scale, 1));
+  border-radius: calc(8px * var(--scale, 1));
+  font-size: calc(11.5px * var(--scale, 1));
+  color: var(--text-sub);
+  background: color-mix(in srgb, var(--text-main) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text-main) 9%, transparent);
+  transition: background 0.16s var(--ease), color 0.16s var(--ease);
+}
+
+.tool:hover {
+  color: var(--text-main);
+  background: color-mix(in srgb, var(--text-main) 10%, transparent);
+}
+
+.tool .ic {
+  width: calc(14px * var(--scale, 1));
+  height: calc(14px * var(--scale, 1));
+}
+
+.tool em {
+  font-style: normal;
+}
+
+.tool.icon-only {
+  width: calc(26px * var(--scale, 1));
+  padding: 0;
+  justify-content: center;
+}
+
+.tool.on {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/* ---------------------------------------------------------------- 内容区 */
+
+.board-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  padding: 10px calc(10px * var(--scale, 1)) calc(8px * var(--scale, 1));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: min-content;
+  grid-auto-flow: dense;
+  gap: calc(10px * var(--scale, 1));
+  align-content: start;
+}
+
+#boardBody::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+/* 分区不再强制整行铺满：没有内容的列由其他分区自动补位 */
+
+.board-section {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px * var(--scale, 1));
+  padding: calc(6px * var(--scale, 1)) calc(2px * var(--scale, 1));
+  border-radius: 0;
+  background: transparent;
+  border: none;
+}
+
+.board-section-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(8px * var(--scale, 1));
+  padding: 0 calc(2px * var(--scale, 1));
+  border-radius: 0;
+  background: transparent;
+}
+
+.board-section-hd > div {
+  display: flex;
+  align-items: baseline;
+  gap: calc(7px * var(--scale, 1));
+  min-width: 0;
+}
+
+.board-section-hd h2 {
+  margin: 0;
+  font-size: calc(12.5px * var(--scale, 1));
+  font-weight: 650;
+  letter-spacing: 0.2px;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.board-section-hd span {
+  font-size: calc(10.5px * var(--scale, 1));
+  color: var(--text-muted);
+}
+
+.board-fold {
+  width: calc(22px * var(--scale, 1));
+  height: calc(22px * var(--scale, 1));
+  border-radius: calc(7px * var(--scale, 1));
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--text-main) 5%, transparent);
+}
+
+.board-fold:hover {
+  color: var(--text-main);
+}
+
+.board-fold .ic {
+  width: calc(13px * var(--scale, 1));
+  height: calc(13px * var(--scale, 1));
+}
+
+/* 卡片网格：列宽 / 行高 / 间距都跟着缩放，避免大窗小字或小窗挤爆 */
+.board-section .cards-grid {
+  height: auto;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(232px * var(--scale, 1))), 1fr));
+  grid-auto-rows: calc(186px * var(--scale, 1));
+  grid-auto-flow: dense;
+  gap: calc(8px * var(--scale, 1));
+}
+
+.board-section .card .sub {
+  white-space: normal;
+  line-height: 1.3;
+}
+
+/* 整块玻璃面板：卡片不再各自带底和边框，只留内容与间距 */
+.board-section .card {
+  min-height: calc(150px * var(--scale, 1));
+  gap: calc(7px * var(--scale, 1));
+  background: transparent;
+  border-color: transparent;
+  border-radius: calc(10px * var(--scale, 1));
+  transition: background 0.16s var(--ease);
+}
+
+.board-section .card:hover {
+  background: color-mix(in srgb, var(--text-main) 4%, transparent);
+}
+
+.board-section .card::before {
+  display: none;
+}
+
+/* 顶部颜色条统一长度：不再随卡片宽度变化，宽卡片上也不会只剩一小段 */
+.board-section .card::after {
+  width: calc(64px * var(--scale, 1));
+}
+
+/* 卡片右上角拉伸手柄：悬停显示，拖动调整跨列 / 跨行，双击恢复 */
+.card-grip {
+  position: absolute;
+  top: calc(5px * var(--scale, 1));
+  right: calc(5px * var(--scale, 1));
+  width: calc(15px * var(--scale, 1));
+  height: calc(15px * var(--scale, 1));
+  z-index: 4;
+  opacity: 0.16;
+  cursor: nwse-resize;
+  border-radius: calc(3px * var(--scale, 1));
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 3px,
+    color-mix(in srgb, var(--text-main) 55%, transparent) 3px 4px
+  );
+  transition: opacity 0.15s var(--ease);
+}
+
+.board-section .card:hover .card-grip,
+.card-grip.is-active {
+  opacity: 0.8;
+}
+
+/* 看板不做固定高度裁切：让卡片按内容撑开，避免「今日用电」这类副行被截断 */
+.board-section .card .stats {
+  overflow: visible;
+}
+
+.board-section .chip {
+  width: calc(34px * var(--scale, 1));
+  height: calc(34px * var(--scale, 1));
+  border-radius: calc(11px * var(--scale, 1));
+}
+
+.board-section .chip .ic {
+  width: calc(19px * var(--scale, 1));
+  height: calc(19px * var(--scale, 1));
+}
+
+.board-section .card .btn {
+  height: calc(32px * var(--scale, 1));
+  border-radius: calc(9px * var(--scale, 1));
+}
+
+/* 小窗口紧凑模式：压缩图标、按钮和间距，保证空调等多按钮卡片文字不被裁切 */
+html.is-dense .board-section .card {
+  gap: 3px;
+}
+
+html.is-dense .board-section .card-hd {
+  gap: 6px;
+}
+
+html.is-dense .board-section .chip {
+  width: 18px;
+  height: 18px;
+  border-radius: 7px;
+}
+
+html.is-dense .board-section .chip .ic {
+  width: 12px;
+  height: 12px;
+}
+
+html.is-dense .board-section .card .btn {
+  height: 17px;
+  border-radius: 6px;
+}
+
+html.is-dense .board-section .stats[data-layout="strip"] {
+  gap: 8px;
+}
+
+html.is-dense .board-section .stats[data-layout="strip"] .stat + .stat {
+  padding-left: 8px;
+}
+
+.board-section .empty-hint {
+  min-height: calc(140px * var(--scale, 1));
+}
+
+.board-empty {
+  grid-column: 1 / -1;
+  padding: calc(40px * var(--scale, 1));
+  text-align: center;
+  color: var(--text-muted);
+  font-size: calc(12.5px * var(--scale, 1));
+}
+
+/* ---------------------------------------------------------------- 底栏 */
+
+.board-ft {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: calc(5px * var(--scale, 1)) calc(12px * var(--scale, 1));
+  border-top: none;
+  color: var(--text-muted);
+  font-size: calc(10px * var(--scale, 1));
+  background: transparent;
+}
+
+/* 窄窗口时隐藏文字，只留图标 */
+@media (max-width: 720px) {
+  .tool em {
+    display: none;
+  }
+
+  .tool {
+    padding: 0 calc(7px * var(--scale, 1));
+  }
+}
+
+::-webkit-scrollbar {
+  width: calc(6px * var(--scale, 1));
+}
