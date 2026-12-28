@@ -76,7 +76,7 @@ async function probeDataSource(url) {
 
 /** 全国省市油价（东方财富公开接口，免 Key）。 */
 async function fetchOil(province) {
-  const provEnc = encodeURIComponent(province || '湖南');
+  const provEnc = encodeURIComponent(province || '北京');
   const url =
     'https://datacenter-web.eastmoney.com/api/data/v1/get' +
     '?reportName=RPTA_WEB_YJ_JH&columns=ALL&pageSize=2' +
@@ -163,7 +163,7 @@ function localizeWeather(desc) {
 }
 
 async function fetchWeather(city) {
-  const cityEnc = encodeURIComponent(city || '长春');
+  const cityEnc = encodeURIComponent(city || '北京');
   const raw = await httpGet(`https://wttr.in/${cityEnc}?format=j1&lang=zh`, '', 8000);
   const root = JSON.parse(raw);
   const cur = root && root.current_condition && root.current_condition[0];

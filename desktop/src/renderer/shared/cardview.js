@@ -272,6 +272,9 @@
     return size;
   }
 
+  /** 每个容器只保留一条重试链，避免多次 fitAll 叠加出成倍的定时器与重排。 */
+  const fitRetries = new WeakMap();
+
   function fitAll(container, attempt) {
     if (!container) return;
     let pending = false;
@@ -279,15 +282,35 @@
       if (!fitCard(cardEl)) pending = true;
     }
     const tries = attempt || 0;
-    if (pending && tries < 8) setTimeout(() => fitAll(container, tries + 1), 180);
+    const prev = fitRetries.get(container);
+    if (prev) {
+      clearTimeout(prev);
+      fitRetries.delete(container);
+    }
+    if (pending && tries < 8) {
+      fitRetries.set(
+        container,
+        setTimeout(() => {
+          fitRetries.delete(container);
+          fitAll(container, tries + 1);
+        }, 180)
+      );
+    }
   }
 
   function structureKey(cards) {
     return cards.map((c) => `${c.id}[${(c.items || []).map((i) => `${i.type}:${i.label}`).join('|')}]`).join(';');
   }
 
+  /** 全页只用一个 ResizeObserver：重绘前先断开旧的，否则游离的 grid 会被观察者长期持有。 */
+  let resizeObs = null;
+
   function render(container, cards, theme, opts) {
     const options = opts || {};
+    if (resizeObs) {
+      resizeObs.disconnect();
+      resizeObs = null;
+    }
     container.dataset.struct = structureKey(cards || []);
     container.innerHTML = '';
     if (!cards || !cards.length) {
@@ -308,7 +331,7 @@
     // 卡片尺寸变化（窗口缩放 / 网格重新分配）时重新适配数值字号
     let lastW = 0;
     let lastH = 0;
-    const ro = new ResizeObserver(() => {
+    resizeObs = new ResizeObserver(() => {
       const w = grid.clientWidth;
       const h = grid.clientHeight;
       if (w === lastW && h === lastH) return;
@@ -316,7 +339,7 @@
       lastH = h;
       scheduleFit(container);
     });
-    ro.observe(grid);
+    resizeObs.observe(grid);
     requestAnimationFrame(() => fitAll(container));
   }
 
@@ -339,9 +362,16 @@
   }
 
   let raf = 0;
+  let rafTarget = null;
   function scheduleFit(container) {
-    cancelAnimationFrame(raf);
-    raf = requestAnimationFrame(() => fitAll(container));
+    rafTarget = container;
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      const target = rafTarget;
+      rafTarget = null;
+      fitAll(target);
+    });
   }
 
   window.ZBDCards = { render, update, fitAll, scheduleFit };

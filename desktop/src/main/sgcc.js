@@ -40,6 +40,7 @@ const BEARER_SAFETY_MS = 300000; // bearer 寿命 30 分钟，提前 5 分钟换
 const COOLDOWN_MS = 1800000; // 普通失败 30 分钟起锁，逐次翻倍
 const COOLDOWN_MAX_MS = 12 * 3600000;
 const BALANCE_TTL_MS = 2 * 3600000; // 余额两小时一刷就够
+const REQUEST_TIMEOUT_MS = 12000; // 单个国网请求的最长等待时间
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -188,7 +189,9 @@ class SgccClient {
     const res = await fetch(url, {
       method: 'POST',
       headers: h,
-      body: typeof body === 'string' ? body : compact(body)
+      body: typeof body === 'string' ? body : compact(body),
+      // 必须带超时：否则连接挂住会让 busy 永远为 true，电费通道再也不刷新
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
     });
     try {
       const set = res.headers.getSetCookie ? res.headers.getSetCookie() : [];

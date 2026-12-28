@@ -35,6 +35,8 @@
     return window.icon(name, cls);
   }
 
+  let liquidTimer = 0;
+
   function applyTheme(theme) {
     if (!theme) return;
     const map = {
@@ -58,6 +60,8 @@
     });
     document.documentElement.dataset.theme = theme.id || 'door';
     document.documentElement.dataset.tech = theme.tech ? '1' : '0';
+    document.documentElement.dataset.glass = theme.glass ? '1' : '0';
+    document.documentElement.dataset.liquid = theme.liquid ? '1' : '0';
   }
 
   async function patch(obj, msg) {
@@ -104,6 +108,7 @@
   function sync() {
     if (!state) return;
     applyTheme(state.theme);
+    if (window.__liquidGlass) window.__liquidGlass.setPrefs(state.config);
     renderPills();
     $('#footVersion').textContent = `v${state.version}`;
     $('#footApi').textContent = `本地接口 :${state.status.httpPort}${state.status.apiListening ? ' 已就绪' : ' 未监听'}`;
@@ -398,6 +403,17 @@
       <div class="section-title">主题与排版</div>
       <div class="tile">
         <div class="themes" id="themeCards"></div>
+        <div class="liquid-tune" id="liquidTune">
+          <div class="lt-head">液态玻璃外观 <span class="muted">仅对「液态玻璃」主题生效</span></div>
+          <div class="form-grid">
+            <div class="field"><label>玻璃不透明度 <b id="ltOpacityVal"></b></label><input id="ltOpacity" type="range" min="0" max="60" step="1" data-key="liquidOpacity" /></div>
+            <div class="field"><label>玻璃色调</label><input id="ltTint" type="color" data-key="liquidTint" /></div>
+            <div class="field"><label>液态感（折射强度） <b id="ltRefVal"></b></label><input id="ltRef" type="range" min="0" max="100" step="1" data-key="liquidRefraction" /></div>
+            <div class="field"><label>光晕强度 <b id="ltGlowVal"></b></label><input id="ltGlow" type="range" min="0" max="40" step="1" data-key="liquidGlow" /></div>
+            <div class="field"><label>光晕大小 <b id="ltGlowSizeVal"></b></label><input id="ltGlowSize" type="range" min="0" max="100" step="1" data-key="liquidGlowSize" /></div>
+            <div class="field"><label>桌面透视（100% 可看清壁纸） <b id="ltBackdropVal"></b></label><input id="ltBackdrop" type="range" min="0" max="100" step="1" data-key="liquidBackdrop" /></div>
+          </div>
+        </div>
         <div class="form-grid" style="margin-top:12px">
           <div class="field"><label>字号额外缩放（在看板自动适配基础上微调，0.7 – 2.0）</label><input id="fontScale" type="number" min="0.7" max="2" step="0.05" /></div>
           <div class="field"><label>城市</label><input id="city" /></div>
@@ -552,7 +568,11 @@
   const THEMES = [
     { id: 'door', name: '中式暗夜玻璃', hint: '暖金强调 · 默认', bg: 'linear-gradient(140deg,#16181d,#0a0b0e)', accent: '#e9c77c' },
     { id: 'tech', name: '科技蓝面板', hint: '深海军蓝 + 青色', bg: 'linear-gradient(140deg,#0a1728,#03060c)', accent: '#22d3ee' },
-    { id: 'oled', name: '纯黑防烧屏', hint: 'OLED / 电视', bg: 'linear-gradient(140deg,#000,#0e1014)', accent: '#f5c85a' }
+    { id: 'oled', name: '纯黑防烧屏', hint: 'OLED / 电视', bg: 'linear-gradient(140deg,#000,#0e1014)', accent: '#f5c85a' },
+    { id: 'glass', name: '毛玻璃 · 深色', hint: '透明磨砂 · 默认', bg: 'linear-gradient(140deg,#1b2338,#080b14)', accent: '#8eaaff' },
+    { id: 'glassLight', name: '毛玻璃 · 浅色', hint: '日间透明磨砂', bg: 'linear-gradient(140deg,#eef3ff,#dbe6f8)', accent: '#3a6af5' },
+    { id: 'liquid', name: '液态玻璃 · 深色', hint: 'iOS 26 液态玻璃', bg: 'linear-gradient(140deg,#1c1f27,#0b0c11)', accent: '#c6d6ff' },
+    { id: 'liquidLight', name: '液态玻璃 · 浅色', hint: '日间液态玻璃', bg: 'linear-gradient(140deg,#f4f6fa,#dfe4ee)', accent: '#2a4a94' }
   ];
 
   function renderDatasource(force) {
@@ -600,13 +620,64 @@
     const stEl = $('#sgccStatus');
     if (stEl) stEl.textContent = sgccText(state.sgcc);
 
-    $('#themeCards').innerHTML = THEMES.map(
-      (t) => `<button class="theme-card ${cfg.theme === t.id ? 'on' : ''}" data-theme="${t.id}">
+    const themeHost = $('#themeCards');
+    if (themeHost && themeHost.dataset.theme !== cfg.theme) {
+      themeHost.dataset.theme = cfg.theme;
+      themeHost.innerHTML = THEMES.map(
+        (t) => `<button class="theme-card ${cfg.theme === t.id ? 'on' : ''}" data-theme="${t.id}">
         <div class="theme-swatch" style="background:${t.bg}"><div style="height:100%;border-radius:8px;background:radial-gradient(70% 90% at 10% 0%, ${t.accent}33, transparent 60%)"></div></div>
         <div class="theme-name">${t.name}</div>
         <div class="theme-hint">${t.hint}</div>
       </button>`
-    ).join('');
+      ).join('');
+    }
+
+    const tune = $('#liquidTune');
+    if (tune) {
+      const setVal = (id, val) => {
+        const el = $('#' + id);
+        // 正在拖动的滑杆 / 取色器不能被推送来的状态覆盖，否则滑块会回弹
+        if (!el || el === document.activeElement) return;
+        el.value = val;
+      };
+      setVal('ltOpacity', cfg.liquidOpacity);
+      setVal('ltTint', cfg.liquidTint || '#ffffff');
+      setVal('ltRef', cfg.liquidRefraction);
+      setVal('ltGlow', cfg.liquidGlow);
+      setVal('ltGlowSize', cfg.liquidGlowSize);
+      setVal('ltBackdrop', cfg.liquidBackdrop);
+      const label = () => {
+        const o = $('#ltOpacityVal');
+        const r = $('#ltRefVal');
+        const g = $('#ltGlowVal');
+        const gs = $('#ltGlowSizeVal');
+        const bd = $('#ltBackdropVal');
+        if (o) o.textContent = cfg.liquidOpacity + '%';
+        if (r) r.textContent = cfg.liquidRefraction + '%';
+        if (g) g.textContent = cfg.liquidGlow + '%';
+        if (gs) gs.textContent = cfg.liquidGlowSize + '%';
+        if (bd) bd.textContent = cfg.liquidBackdrop + '%';
+      };
+      label();
+      tune.oninput = (ev) => {
+        const el = ev.target;
+        const key = el.dataset.key;
+        if (!key) return;
+        const val = key === 'liquidTint' ? el.value : Number(el.value);
+        cfg[key] = val;
+        state.config[key] = val;
+        if (window.__liquidGlass) window.__liquidGlass.setPrefs(state.config);
+        label();
+        clearTimeout(liquidTimer);
+        liquidTimer = setTimeout(async () => {
+          try {
+            state = await window.zbd.patchConfig({ [key]: val });
+          } catch (err) {
+            /* 忽略预览期间的保存失败，下一次交互会重试 */
+          }
+        }, 280);
+      };
+    }
   }
 
   /* ---------------------------------------------------------------- 自检视图 */

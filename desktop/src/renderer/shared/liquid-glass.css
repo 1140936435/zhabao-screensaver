@@ -1,0 +1,478 @@
+/* ============================================================================
+ * Liquid Glass（iOS 26 液态玻璃）主题样式
+ * ----------------------------------------------------------------------------
+ * 与旧版 glassmorphism 的差别：
+ *   1. 模糊很小（6px），中间接近清晰，液态感来自边缘位移折射；
+ *   2. 四层结构：底色/位移折射层（backdrop-filter: url(#lg-*)）→ 光泽层（高光/发丝边/投影）→ 内容；
+ *   3. 镜面高光跟随指针（--lg-spec-x/y 由 liquid-glass.js 写入）；
+ *   4. 边缘色散（小面积组件默认 0.05）与弹簧式过渡。
+ *
+ * 参数来自公开实现（tomagranate/liquid-glass ARCHITECTURE.md、
+ * liquidglassdesign.com 的 CSS+SVG 教程），区间与调整逻辑见
+ * docs/LIQUID_GLASS_REFERENCE.md。
+ *
+ * 启用条件：主题 id = glass / glassLight 时，渲染层给 <html> 加 data-glass="1"。
+ * 未启用时本文件所有规则不生效，不影响 door / tech / oled。
+ * ========================================================================= */
+
+/* ---------------------------------------------------------------- 参数区 */
+
+html[data-liquid="1"] {
+  /* 折射层：模糊要小，否则回到磨砂 */
+  --lg-blur: 6px;
+  --lg-sat: 160%;
+
+  /* 玻璃底色与边缘（深色） */
+  --lg-tint: rgba(255, 255, 255, 0.1);
+  --lg-tint-soft: rgba(255, 255, 255, 0.06);
+  --lg-rim-top: rgba(255, 255, 255, 0.6);
+  --lg-rim-bottom: rgba(255, 255, 255, 0.15);
+  --lg-hairline: rgba(255, 255, 255, 0.2);
+  --lg-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  --lg-shadow-soft: 0 6px 18px rgba(0, 0, 0, 0.18);
+
+  /* 镜面高光（位置由 JS 写入，默认左上主光；尺寸随「光晕大小」变化） */
+  --lg-spec-x: 25%;
+  --lg-spec-y: 0%;
+  --lg-glow-w: 16%;
+  --lg-glow-h: 9%;
+  --lg-spec: rgba(255, 255, 255, 0.17);
+  --lg-spec-strong: rgba(255, 255, 255, 0.24);
+  /* 底色遮罩：1 = 完全挡住桌面，0 = 完全透视桌面 */
+  --lg-veil: 1;
+  /* 玻璃填充色（浅色主题会再混一点白，保证文字底色足够稳） */
+  --lg-fill: var(--lg-tint);
+
+  /* 折射几何（px，会被 JS 读到 data 属性覆盖） */
+  --lg-scale: 60;
+  --lg-bezel: 24;
+
+/* 背景只保留中性底色（无彩光），玻璃靠折射与高光表现 */
+  --lg-ambient: linear-gradient(160deg, rgb(24, 26, 33), rgb(12, 13, 18));
+
+  --lg-shell: linear-gradient(162deg, rgba(28, 30, 38, 0.86), rgba(10, 11, 16, 0.84));
+
+  --lg-scrollbar: rgba(255, 255, 255, 0.2);
+  --lg-spring: cubic-bezier(0.22, 1.2, 0.36, 1);
+  --lg-press: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+html[data-liquid="1"][data-theme="liquidLight"] {
+  --lg-tint: rgba(255, 255, 255, 0.26);
+  --lg-tint-soft: rgba(255, 255, 255, 0.16);
+  --lg-rim-top: rgba(255, 255, 255, 0.72);
+  --lg-rim-bottom: rgba(255, 255, 255, 0.2);
+  --lg-hairline: rgba(16, 26, 44, 0.2);
+  --lg-shadow: 0 10px 30px rgba(31, 45, 80, 0.22);
+  --lg-shadow-soft: 0 6px 18px rgba(31, 45, 80, 0.15);
+  --lg-spec: rgba(255, 255, 255, 0.22);
+  --lg-spec-strong: rgba(255, 255, 255, 0.28);
+  /* 浅色玻璃混入更多白，避免深色壁纸透上来后压掉文字对比度 */
+  --lg-fill: color-mix(in srgb, var(--lg-tint) 62%, rgba(255, 255, 255, 0.34));
+
+  --lg-ambient: linear-gradient(160deg, rgb(198, 205, 217), rgb(178, 188, 203));
+
+  --lg-shell: linear-gradient(162deg, rgba(208, 215, 226, 0.92), rgba(178, 188, 203, 0.9));
+
+  --lg-scrollbar: rgba(30, 45, 80, 0.22);
+}
+
+/* ------------------------------------------------------- 基底：环境光与底色 */
+
+html[data-liquid="1"] body {
+  background: transparent;
+}
+
+html[data-liquid="1"] .app {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+}
+
+/* 底色遮罩单独一层，改透明度就能从"完全不透"一直到"看清桌面壁纸" */
+html[data-liquid="1"] .app::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background-color: var(--bg-top);
+  background-image: var(--lg-ambient);
+  background-repeat: no-repeat;
+  background-size: cover;
+  opacity: var(--lg-veil, 1);
+}
+
+html[data-liquid="1"] .app > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* 浅色主题：底色遮罩至少保留 55%，避免亮壁纸透上来把字"洗白" */
+html[data-liquid="1"][data-theme="liquidLight"] .app::before,
+html[data-liquid="1"][data-theme="liquidLight"] .board-shell::before {
+  opacity: max(var(--lg-veil, 1), 0.55);
+}
+
+/* ------------------------------------------------ 浅色可读性强化（文字/图标）
+ * 卡片按钮与徽标原本用 accent 混白（深色主题下是提亮，浅色主题下就变成"浅字浅底"）。
+ * 这里统一改成 accent 混深色 + 实底，保证对比度 ≥ 4.5。
+ * ------------------------------------------------------------------------ */
+
+html[data-liquid="1"][data-theme="liquidLight"] .btn {
+  color: color-mix(in srgb, var(--card-accent, var(--accent)) 80%, #08101f);
+  background-color: color-mix(in srgb, var(--card-accent, var(--accent)) 8%, rgba(255, 255, 255, 0.66));
+  border-color: color-mix(in srgb, var(--card-accent, var(--accent)) 42%, rgba(18, 28, 46, 0.2));
+  font-weight: 700;
+}
+
+html[data-liquid="1"][data-theme="liquidLight"] .btn:hover {
+  background-color: color-mix(in srgb, var(--card-accent, var(--accent)) 16%, rgba(255, 255, 255, 0.74));
+}
+
+html[data-liquid="1"][data-theme="liquidLight"] .btn.primary {
+  color: #fff;
+  background-image: linear-gradient(140deg, color-mix(in srgb, var(--accent) 90%, #000), color-mix(in srgb, var(--accent) 72%, #000));
+  background-color: transparent;
+  border-color: transparent;
+}
+
+html[data-liquid="1"][data-theme="liquidLight"] .chip {
+  color: color-mix(in srgb, var(--card-accent) 78%, #08101f);
+  background: color-mix(in srgb, var(--card-accent) 12%, rgba(255, 255, 255, 0.64));
+  border-color: color-mix(in srgb, var(--card-accent) 36%, rgba(18, 28, 46, 0.16));
+}
+
+html[data-liquid="1"][data-theme="liquidLight"] .tool,
+html[data-liquid="1"][data-theme="liquidLight"] .board-fold,
+html[data-liquid="1"][data-theme="liquidLight"] .iconbtn,
+html[data-liquid="1"][data-theme="liquidLight"] .wbtn {
+  color: var(--text-main);
+}
+
+html[data-liquid="1"][data-theme="liquidLight"] .tool.on {
+  color: color-mix(in srgb, var(--accent) 88%, #05101f);
+  background-color: color-mix(in srgb, var(--accent) 18%, rgba(255, 255, 255, 0.5));
+}
+
+html[data-liquid="1"][data-theme="liquidLight"] .chip-tag,
+html[data-liquid="1"][data-theme="liquidLight"] .kbd {
+  color: var(--text-sub);
+  background-color: rgba(255, 255, 255, 0.5);
+  border-color: rgba(18, 28, 46, 0.16);
+}
+
+html[data-liquid="1"][data-theme="liquidLight"] .pill {
+  color: var(--text-sub);
+}
+
+html[data-liquid="1"][data-theme="liquidLight"] .navitem {
+  color: var(--text-sub);
+}
+
+html[data-liquid="1"][data-theme="liquidLight"] .navitem.active {
+  color: color-mix(in srgb, var(--accent) 86%, #05101f);
+}
+
+/* --------------------------------------------------------- 玻璃面通用外观 */
+
+/* 深色/浅色统一的「光泽层」：上沿高光 + 下沿反射 + 发丝边 + 抬升投影 */
+html[data-liquid="1"] .lg-sheen {
+  position: relative;
+  background-color: var(--lg-fill, var(--lg-tint));
+  background-image: radial-gradient(
+    var(--lg-glow-w, 42%) var(--lg-glow-h, 30%) at var(--lg-spec-x) var(--lg-spec-y),
+    var(--lg-spec),
+    transparent 72%
+  );
+  border: 0;
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top),
+    inset 0 -1px 0 var(--lg-rim-bottom),
+    inset 0 0 0 1px var(--lg-hairline),
+    var(--lg-shadow);
+  transition: box-shadow 0.24s var(--lg-spring), background-color 0.24s var(--lg-spring),
+    transform 0.24s var(--lg-press);
+}
+
+/* 真实折射层：只在这里挂 SVG 位移滤镜，文字不受影响 */
+html[data-liquid="1"] .lg-refract {
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+}
+
+html[data-liquid="1"] .lg-refract.lg-on {
+  /* JS 会写入 --lg-filter: url(#lg-f-N)，与模糊、饱和串成一条滤镜链 */
+  -webkit-backdrop-filter: var(--lg-filter) blur(var(--lg-blur)) saturate(var(--lg-sat));
+  backdrop-filter: var(--lg-filter) blur(var(--lg-blur)) saturate(var(--lg-sat));
+}
+
+/* 无折射能力时退化为高不透明底 */
+html[data-liquid="1"][data-liquid-fallback="1"] .lg-refract {
+  background-color: color-mix(in srgb, var(--surface) 82%, transparent);
+}
+
+/* ------------------------------------------------------------------ 侧栏 */
+
+html[data-liquid="1"] .side.lg-sheen {
+  background-image:
+    radial-gradient(120% 70% at var(--lg-spec-x) var(--lg-spec-y), var(--lg-spec), transparent 58%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 46%);
+  border-right: 1px solid var(--lg-hairline);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.05), var(--lg-shadow-soft);
+}
+
+html[data-liquid="1"] .logo {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--accent) 46%, transparent), color-mix(in srgb, var(--accent) 10%, transparent));
+  border: 1px solid color-mix(in srgb, var(--accent) 46%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 6px 16px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+html[data-liquid="1"] .navitem {
+  border-radius: 12px;
+  transition: background 0.2s var(--lg-spring), color 0.2s var(--lg-spring), box-shadow 0.2s var(--lg-spring);
+}
+
+html[data-liquid="1"] .navitem:hover {
+  background: var(--lg-tint-soft);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+html[data-liquid="1"] .navitem.active {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 26%, transparent), color-mix(in srgb, var(--accent) 10%, transparent));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 34%, transparent),
+    0 6px 16px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* ------------------------------------------------------------------ 顶栏 */
+
+html[data-liquid="1"] .topbar.lg-sheen {
+  border-bottom: 1px solid var(--lg-hairline);
+  box-shadow: inset 0 1px 0 var(--lg-rim-top), 0 6px 18px rgba(0, 0, 0, 0.14);
+}
+
+html[data-liquid="1"] .pill.lg-sheen {
+  box-shadow: inset 0 1px 0 var(--lg-rim-top), inset 0 0 0 1px var(--lg-hairline), var(--lg-shadow-soft);
+  border: 0;
+  -webkit-backdrop-filter: blur(8px) saturate(var(--lg-sat));
+  backdrop-filter: blur(8px) saturate(var(--lg-sat));
+}
+
+html[data-liquid="1"] .wbtn {
+  border-radius: 9px;
+  transition: background 0.18s var(--lg-spring), box-shadow 0.18s var(--lg-spring), transform 0.18s var(--lg-press);
+}
+
+html[data-liquid="1"] .wbtn:hover {
+  background: var(--lg-tint-soft);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+html[data-liquid="1"] .wbtn:active {
+  transform: scale(0.94);
+}
+
+/* ------------------------------------------------------- 内容区玻璃面板 */
+
+html[data-liquid="1"] .tile.lg-sheen,
+html[data-liquid="1"] .wrow.lg-sheen,
+html[data-liquid="1"] .crow.lg-sheen,
+html[data-liquid="1"] .result.lg-sheen,
+html[data-liquid="1"] .theme-card.lg-sheen {
+  border-radius: 16px;
+}
+
+html[data-liquid="1"] .wrow.lg-sheen:hover,
+html[data-liquid="1"] .theme-card.lg-sheen:hover,
+html[data-liquid="1"] .crow.lg-sheen:hover {
+  background-color: var(--lg-tint-soft);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, var(--lg-hairline)),
+    var(--lg-shadow);
+}
+
+html[data-liquid="1"] .theme-card.on.lg-sheen {
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent),
+    var(--lg-shadow);
+}
+
+html[data-liquid="1"] .theme-swatch {
+  border: 1px solid var(--lg-hairline);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+html[data-liquid="1"] .section-title::after {
+  background: linear-gradient(90deg, var(--lg-hairline), transparent);
+}
+
+/* ------------------------------------------------------------ 表单与按钮 */
+
+html[data-liquid="1"] .field input,
+html[data-liquid="1"] .field select,
+html[data-liquid="1"] .field textarea {
+  background-color: var(--lg-tint-soft);
+  border: 1px solid var(--lg-hairline);
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -8px 18px rgba(0, 0, 0, 0.1);
+  -webkit-backdrop-filter: blur(8px) saturate(var(--lg-sat));
+  backdrop-filter: blur(8px) saturate(var(--lg-sat));
+  transition: border-color 0.2s var(--lg-spring), box-shadow 0.2s var(--lg-spring);
+}
+
+html[data-liquid="1"] .field input:focus,
+html[data-liquid="1"] .field select:focus,
+html[data-liquid="1"] .field textarea:focus {
+  border-color: color-mix(in srgb, var(--accent) 62%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+html[data-liquid="1"] .btn.lg-sheen {
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 var(--lg-rim-top), inset 0 -1px 0 var(--lg-rim-bottom), inset 0 0 0 1px var(--lg-hairline), var(--lg-shadow-soft);
+  -webkit-backdrop-filter: blur(8px) saturate(var(--lg-sat));
+  backdrop-filter: blur(8px) saturate(var(--lg-sat));
+}
+
+html[data-liquid="1"] .btn.lg-sheen:hover {
+  background-color: var(--lg-tint-soft);
+}
+
+html[data-liquid="1"] .btn.lg-sheen:active {
+  transform: scale(0.975);
+}
+
+html[data-liquid="1"] .btn.primary.lg-sheen {
+  background-image: linear-gradient(140deg, color-mix(in srgb, var(--accent) 88%, white), var(--accent));
+  background-color: transparent;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 10px 24px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+html[data-liquid="1"] .btn.ghost.lg-sheen {
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-liquid="1"] .chip-tag,
+html[data-liquid="1"] .kbd,
+html[data-liquid="1"] .iconbtn.on {
+  background-color: var(--lg-tint-soft);
+  border: 1px solid var(--lg-hairline);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+html[data-liquid="1"] .switch {
+  background-color: var(--lg-tint-soft);
+  border: 1px solid var(--lg-hairline);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+
+/* ------------------------------------------------------------------ 弹层 */
+
+html[data-liquid="1"] .toast.lg-sheen {
+  border-radius: 16px;
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top),
+    inset 0 -1px 0 var(--lg-rim-bottom),
+    inset 0 0 0 1px var(--lg-hairline),
+    0 24px 64px rgba(2, 5, 16, 0.5);
+}
+
+html[data-liquid="1"] ::-webkit-scrollbar-thumb {
+  background: var(--lg-scrollbar);
+}
+
+/* ======================================================================
+ * 桌面看板：外壳自带环境光，分区是折射玻璃，卡片只做高光
+ * ==================================================================== */
+
+html[data-liquid="1"] .board-shell {
+  position: relative;
+  background: transparent;
+  border: 1px solid var(--lg-hairline);
+  box-shadow: inset 0 1px 0 var(--lg-rim-top), var(--lg-shadow);
+}
+
+html[data-liquid="1"] .board-shell::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background-image: var(--lg-shell);
+  opacity: var(--lg-veil, 1);
+}
+
+html[data-liquid="1"] .board-body {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-liquid="1"] .board-section.lg-sheen {
+  border-radius: calc(18px * var(--scale, 1));
+  padding: calc(9px * var(--scale, 1)) calc(9px * var(--scale, 1)) calc(11px * var(--scale, 1));
+}
+
+html[data-liquid="1"] .board-section .card {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-liquid="1"] .board-section .card:hover {
+  background: var(--lg-tint-soft);
+}
+
+html[data-liquid="1"] .board-section .card:active {
+  background: color-mix(in srgb, var(--lg-tint-soft) 70%, transparent);
+}
+
+html[data-liquid="1"] .tool.lg-sheen {
+  box-shadow: inset 0 1px 0 var(--lg-rim-top), inset 0 0 0 1px var(--lg-hairline), var(--lg-shadow-soft);
+  -webkit-backdrop-filter: blur(10px) saturate(var(--lg-sat));
+  backdrop-filter: blur(10px) saturate(var(--lg-sat));
+  border: 0;
+}
+
+html[data-liquid="1"] .tool.on.lg-sheen {
+  background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 0 0 1px color-mix(in srgb, var(--accent) 46%, transparent);
+  color: var(--accent);
+}
+
+html[data-liquid="1"] .board-fold.lg-sheen {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 0 0 1px var(--lg-hairline);
+}
+
+/* --------------------------------------------------------------- 降级兜底 */
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html[data-liquid="1"] .lg-sheen {
+    background-color: color-mix(in srgb, var(--surface) 86%, transparent);
+  }
+}
+
+/* --------------------------------------------------------------- 动效收敛 */
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-liquid="1"] .lg-sheen,
+  html[data-liquid="1"] .navitem,
+  html[data-liquid="1"] .wbtn,
+  html[data-liquid="1"] .btn.lg-sheen {
+    transition: background-color 0.12s linear, box-shadow 0.12s linear;
+    transform: none !important;
+  }
+}

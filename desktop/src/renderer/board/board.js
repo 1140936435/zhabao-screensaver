@@ -9,7 +9,6 @@
   let state = null;
   let lastKey = '';
   let fitTimer = 0;
-  let fillTimer = 0;
   let heightTimer = 0;
   let scale = 1;
 
@@ -91,6 +90,9 @@
       if (theme[key] != null) document.documentElement.style.setProperty(map[key], theme[key]);
     });
     document.documentElement.dataset.tech = theme.tech ? '1' : '0';
+    document.documentElement.dataset.theme = theme.id || 'door';
+    document.documentElement.dataset.glass = theme.glass ? '1' : '0';
+    document.documentElement.dataset.liquid = theme.liquid ? '1' : '0';
   }
 
   function clock() {
@@ -159,13 +161,20 @@
     });
   }
 
+  function boardPanelConfig() {
+    const panels = (state && state.config && state.config.panels) || [];
+    return panels.find((panel) => panel.kind !== 'manage') || panels[0] || null;
+  }
+
   function sync(next, force) {
     state = next;
     applyTheme(state.theme);
+    if (window.__liquidGlass) window.__liquidGlass.setPrefs(state.config);
     applyScale();
     updateMeta();
     renderBody(force);
-    updatePin(state.config.panels && state.config.panels[0] ? !!state.config.panels[0].alwaysOnTop : false);
+    const panel = boardPanelConfig();
+    updatePin(panel ? !!panel.alwaysOnTop : false);
   }
 
   function updatePin(on) {
@@ -321,15 +330,9 @@
       // 只在新数据到达时重绘结构，卡片数值交给 cardview 原地更新
       sync(next, first);
     });
+    // 窗口尺寸变化时统一走 refit。不要额外观察 document.body：
+    // fitBoardHeight 会反向改变窗口高度，再触发观察者就会形成重排反馈环。
     window.addEventListener('resize', refit);
-    window.addEventListener('resize', () => {
-      clearTimeout(fillTimer);
-      fillTimer = setTimeout(() => {
-        fillLastRow();
-        window.ZBDCards.fitAll($('#boardBody'));
-      }, 140);
-    });
-    new ResizeObserver(() => refit()).observe(document.body);
     $('#boardBody').addEventListener('pointerdown', gripDown);
     $('#boardBody').addEventListener('dblclick', gripReset);
   }

@@ -70,7 +70,7 @@
 
 ### 显示与体验
 
-- **三套主题**：`door` 中式暗夜玻璃、`tech` 现代白板、`oled` 纯黑防烧屏，全部通过 WCAG AA 对比度自动校验（详见 [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md)）；
+- **七套主题**：`door` 中式暗夜玻璃、`tech` 现代白板、`oled` 纯黑防烧屏、`glass` / `glassLight` 透明磨砂（深浅）、`liquid` / `liquidLight` 液态玻璃（iOS 26 风格：边缘位移折射 + 镜面高光 + 色散，深浅），全部通过 WCAG AA 对比度自动校验（详见 [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md) 与 [docs/LIQUID_GLASS_REFERENCE.md](./docs/LIQUID_GLASS_REFERENCE.md)）；
 - **Bento 网格排版引擎**：按电视 / 平板 / 带鱼门禁 / 方屏 / 旧手机自动排布与调字号，AI 读取 [AI_LAYOUT_GUIDE.md](./AI_LAYOUT_GUIDE.md) 即可自主排版；
 - **断电重启自动回到看板**：注册为 HOME 桌面 + 开机广播兜底拉起；看板期间常驻「勿扰」，微信等通知横幅不再遮挡页头；
 - **零电脑配置**：App 内置配置页，同一 Wi-Fi 下手机扫码即可改城市、主题、模块与接口令牌；
@@ -141,7 +141,7 @@ npm run dist           # 打包 NSIS 安装包 + 便携版 → desktop/dist/
 
 | 项目 | 位置 | 说明 |
 |---|---|---|
-| 主题 | 配置页 / 控制中心 | `door` / `tech` / `oled` |
+| 主题 | 配置页 / 控制中心 / 托盘 | `door` / `tech` / `oled` / `glass` / `glassLight` |
 | 城市与省份 | 配置页 | 决定天气与油价，默认北京 |
 | 模块开关 | 配置页 | `utility,oil,gold,weather` 任意组合 |
 | 数据源 | 配置页（桌面端为「数据源」页） | 填返回 `/zhabao.json` 的 NAS 网关地址，留空即不启用 |

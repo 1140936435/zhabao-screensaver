@@ -49,7 +49,7 @@
 | `Ctrl+Alt+E` | 一键锁定 / 解锁全部组件 |
 | `Ctrl+Alt+R` | 立即刷新数据 |
 | `Ctrl+Alt+S` | 一键自检并打开自检页 |
-| `Ctrl+Alt+T` | 循环切换主题（door → tech → oled） |
+| `Ctrl+Alt+T` | 循环切换主题（door → tech → oled → glass → glassLight） |
 
 托盘图标左键 = 打开控制中心；右键 = 显示/隐藏、刷新、自检、主题、数据目录、退出。
 
@@ -67,8 +67,39 @@
 | 空调 / 灯光 / 扫地机器人 / 宠物喂食器 / 室内环境 | NAS 网关卡片 | 全部 kv / progress / metric / button 原语，动作按钮 POST 回网关 `/zhabao/action` |
 | 本机监控 `monitor` | 当前电脑 | CPU（原生 os 采样）、内存、磁盘（statfs）、网络吞吐（Get-NetAdapterStatistics）、电池（Win32_Battery） |
 
-三套主题与 Android 同源：`door` 中式暗夜玻璃、`tech` 科技蓝面板、`oled` 纯黑防烧屏；
+七套主题与 Android 同源：`door` 中式暗夜玻璃、`tech` 科技蓝面板、`oled` 纯黑防烧屏、`glass` / `glassLight` 透明磨砂（深色 / 浅色）、`liquid` / `liquidLight` 液态玻璃（深色 / 浅色）；
 次级文字 ≥6.0:1、辅助文字与状态色 ≥4.8:1 的 WCAG 对比度校正由主进程按主题实时计算后注入。
+
+### 毛玻璃主题（glass / glassLight）
+
+样式与折射引擎集中在 [`desktop/src/renderer/shared/liquid-glass.css`](./desktop/src/renderer/shared/liquid-glass.css) 与 [`liquid-glass.js`](./desktop/src/renderer/shared/liquid-glass.js)，未启用时零副作用；参数取自公开的 iOS 26 Liquid Glass 实现（详见 [docs/LIQUID_GLASS_REFERENCE.md](./docs/LIQUID_GLASS_REFERENCE.md)）：
+
+| 参数 | 深色 `glass` | 浅色 `glassLight` | 说明 |
+|---|---|---|---|
+| 玻璃底色 | `rgba(255,255,255,.10)` | `rgba(255,255,255,.34)` | 液态玻璃靠边缘折光分界，不靠白度 |
+| 模糊 / 饱和 | `blur(4–10px)` / `saturate(150–180%)` | 同左 | 模糊大于 12px 就退回磨砂质感 |
+| 位移折射 | `feDisplacementMap scale 40–60` | 同左 | 按圆角 SDF 贴图弯折边缘，中心保持平坦 |
+| 弯折厚度 | `bezel ≤ min(24px, 短边×0.18)` | 同左 | 超过短边 1/4 会导致中心也变形 |
+| 边缘光泽 | 上沿 `.6` / 下沿 `.15` / 发丝边 `.2` | `.9` / `.25` / `.55` | 三重内阴影模拟玻璃厚度 |
+| 色散 | 弹层 `chroma 0.06` | 同左 | 仅小面积组件开启三通道位移 |
+| 镜面高光 | 随指针移动 `--lg-spec-x/y` | 同左 | 默认左上主光，指针进入后跟随 |
+
+覆盖范围：侧栏、顶栏、Toast 弹层、看板分区（真实折射）；内容卡片、按钮、表单、开关、胶囊标签、主题卡（只做光泽层，避免滚动时逐帧重采样）。不支持 `backdrop-filter: url()` 时自动退化为高不透明底色。
+
+### 液态玻璃外观（可调）
+
+控制中心「数据源与主题 → 液态玻璃外观」提供六项实时调节，最后写入 `config.json`：
+
+| 配置项 | 范围 | 默认 | 作用 |
+|---|---|---|---|
+| `liquidOpacity` | 0–60% | 10% | 玻璃填充不透明度，0 只剩边缘高光 |
+| `liquidTint` | 颜色 | `#ffffff` | 玻璃色调，可偏灰 / 偏暖 |
+| `liquidRefraction` | 0–100 | 40 | 液态感（边缘折射位移强度），0 为完全平直 |
+| `liquidGlow` | 0–40% | 16% | 跟随鼠标的镜面光晕强度 |
+| `liquidGlowSize` | 0–100 | 30 | 光晕大小（光斑直径） |
+| `liquidBackdrop` | 0–100 | 30 | 桌面透视：100 时底色完全透明，可直接看清桌面壁纸 |
+
+> 说明：Chromium 的 `backdrop-filter` 只能采样窗口内部内容，无法模糊窗口外的桌面，因此透视率越高越接近「纯透明玻璃」而不是「桌面磨砂」。
 
 ---
 

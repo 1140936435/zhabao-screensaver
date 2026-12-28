@@ -29,6 +29,28 @@ function readBody(req) {
   });
 }
 
+/** 请求体 JSON 解析失败属于客户端错误，统一按 400 返回而不是 500。 */
+async function readJson(req) {
+  const text = await readBody(req);
+  if (!text || !text.trim()) return {};
+  try {
+    return JSON.parse(text);
+  } catch (err) {
+    const bad = new Error('请求体不是合法 JSON');
+    bad.status = 400;
+    throw bad;
+  }
+}
+
+/** 对外只读配置去掉密钥类字段：接口无令牌时任何人都能访问，不能把明文口令吐出去。 */
+function publicConfig(cfg) {
+  const out = Object.assign({}, cfg);
+  out.apiToken = cfg.apiToken ? '******' : '';
+  out.haToken = cfg.haToken ? '******' : '';
+  out.sgccPasswordMd5 = cfg.sgccPasswordMd5 ? '******' : '';
+  return out;
+}
+
 function localIps() {
   const out = [];
   const ifaces = os.networkInterfaces();
@@ -117,11 +139,11 @@ function createApiServer(ctx) {
 
     if (path === '/api/v1/config') {
       if (method === 'GET') {
-        sendJson(res, 200, cfg);
+        sendJson(res, 200, publicConfig(cfg));
         return;
       }
       if (method === 'POST') {
-        const body = JSON.parse((await readBody(req)) || '{}');
+        const body = await readJson(req);
         const unknown = [];
         if (body.modules != null) {
           const known = ['utility', 'oil', 'gold', 'weather'];
@@ -145,7 +167,7 @@ function createApiServer(ctx) {
         }
         sendJson(res, 200, {
           ok: true,
-          config: config.get(),
+          config: publicConfig(config.get()),
           unknown_modules: unknown.length ? unknown : undefined,
           warning: unknown.length ? `已忽略未知模块：${unknown.join(',')}，可用模块为 utility / oil / gold / weather` : undefined
         });
@@ -164,7 +186,7 @@ function createApiServer(ctx) {
     if (cardMatch) {
       const id = decodeURIComponent(cardMatch[1]);
       if (method === 'POST' || method === 'PUT') {
-        const body = JSON.parse((await readBody(req)) || '{}');
+        const body = await readJson(req);
         body.id = id;
         const c = store.putExternal(body);
         store.emit('card');
@@ -178,7 +200,7 @@ function createApiServer(ctx) {
     }
 
     if (method === 'POST' && path === '/api/v1/utility') {
-      const body = JSON.parse((await readBody(req)) || '{}');
+      const body = await readJson(req);
       const type = String(body.type || '').toLowerCase();
       const current = config.get();
       const patch = {};
@@ -204,14 +226,14 @@ function createApiServer(ctx) {
     }
 
     if (method === 'POST' && path === '/api/v1/datasource/test') {
-      const body = JSON.parse((await readBody(req)) || '{}');
+      const body = await readJson(req);
       const target = String(body.data_source_url || cfg.dataSourceUrl || '');
       sendJson(res, 200, await fetcher.probeDataSource(target));
       return;
     }
 
     if (method === 'POST' && path === '/api/v1/layout') {
-      const body = JSON.parse((await readBody(req)) || '{}');
+      const body = await readJson(req);
       // 网格布局转换为主面板中的卡片顺序，不再生成任何独立组件窗口。
       if (Array.isArray(body.slots)) {
         const order = body.slots
@@ -233,7 +255,7 @@ function createApiServer(ctx) {
     }
 
     if (method === 'POST' && (path === '/api/v1/action' || path.startsWith('/api/v1/action/'))) {
-      const body = JSON.parse((await readBody(req)) || '{}');
+      const body = await readJson(req);
       const actionId = path.startsWith('/api/v1/action/')
         ? decodeURIComponent(path.slice('/api/v1/action/'.length))
         : String(body.id || body.action || '');
@@ -257,7 +279,7 @@ function createApiServer(ctx) {
         return;
       }
       if (method === 'POST') {
-        const body = JSON.parse((await readBody(req)) || '{}');
+        const body = await readJson(req);
         if (Array.isArray(body.sections)) {
           const kept = config.get().sections.filter((section) => body.sections.some((next) => next.id === section.id));
           const merged = body.sections.map((next) => Object.assign(kept.find((item) => item.id === next.id) || {}, next));
@@ -287,7 +309,7 @@ function createApiServer(ctx) {
     server = http.createServer((req, res) => {
       route(req, res).catch((err) => {
         try {
-          sendJson(res, 500, { ok: false, error: String(err.message || err).slice(0, 200) });
+          sendJson(res, err.status || 500, { ok: false, error: String(err.message || err).slice(0, 200) });
         } catch (e) {
           /* 连接已断开 */
         }

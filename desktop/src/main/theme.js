@@ -58,6 +58,92 @@ const PALETTES = {
     ok: [72, 211, 158],
     warn: [251, 191, 36],
     crit: [248, 113, 113]
+  },
+  /**
+   * 毛玻璃 · 深色
+   * 参数取自公开玻璃态规范：底色 alpha 0.10、边框 alpha 0.22、模糊 14–24px、饱和 160%。
+   * 浅色变体见 glassLight；渲染层细节见 renderer/shared/glass.css。
+   */
+  glass: {
+    name: '毛玻璃 · 深色',
+    dark: true,
+    tech: false,
+    glass: true,
+    bgTop: [15, 19, 32],
+    bgBot: [7, 9, 16],
+    cardBg: [255, 255, 255, 26],
+    cardBorder: [255, 255, 255, 56],
+    accent: [142, 170, 255],
+    textMain: [242, 245, 255],
+    textSub: [200, 209, 234],
+    textMuted: [164, 176, 204],
+    trackBg: [255, 255, 255, 38],
+    ok: [104, 222, 178],
+    warn: [250, 196, 108],
+    crit: [255, 130, 140]
+  },
+  /** 毛玻璃 · 浅色：白底 alpha 0.62、边框 alpha 0.85，保证浅色背景下玻璃层次仍然可见。 */
+  glassLight: {
+    name: '毛玻璃 · 浅色',
+    dark: false,
+    tech: false,
+    glass: true,
+    bgTop: [236, 241, 252],
+    bgBot: [222, 231, 248],
+    cardBg: [255, 255, 255, 158],
+    cardBorder: [255, 255, 255, 216],
+    accent: [58, 106, 245],
+    textMain: [22, 30, 46],
+    textSub: [58, 70, 96],
+    textMuted: [88, 101, 128],
+    trackBg: [22, 34, 60, 38],
+    ok: [22, 150, 110],
+    warn: [176, 112, 8],
+    crit: [196, 52, 66]
+  },
+  /**
+   * 液态玻璃 · 深色（iOS 26 Liquid Glass）
+   * 中性底色（不带彩光），玻璃质感来自边缘位移折射与镜面高光；
+   * 渲染层见 renderer/shared/liquid-glass.css。
+   */
+  liquid: {
+    name: '液态玻璃 · 深色',
+    dark: true,
+    tech: false,
+    glass: false,
+    liquid: true,
+    bgTop: [18, 20, 26],
+    bgBot: [10, 11, 15],
+    cardBg: [255, 255, 255, 20],
+    cardBorder: [255, 255, 255, 46],
+    accent: [198, 214, 255],
+    textMain: [244, 246, 250],
+    textSub: [201, 207, 220],
+    textMuted: [160, 168, 184],
+    trackBg: [255, 255, 255, 34],
+    ok: [104, 222, 178],
+    warn: [250, 196, 108],
+    crit: [255, 130, 140]
+  },
+  /** 液态玻璃 · 浅色：中性浅灰底（不是纯白），避免整屏刺眼。 */
+  liquidLight: {
+    name: '液态玻璃 · 浅色',
+    dark: false,
+    tech: false,
+    glass: false,
+    liquid: true,
+    bgTop: [198, 205, 217],
+    bgBot: [178, 188, 203],
+    cardBg: [255, 255, 255, 71],
+    cardBorder: [255, 255, 255, 128],
+    accent: [34, 66, 138],
+    textMain: [18, 22, 30],
+    textSub: [54, 62, 76],
+    textMuted: [78, 86, 102],
+    trackBg: [22, 34, 60, 34],
+    ok: [22, 150, 110],
+    warn: [176, 112, 8],
+    crit: [196, 52, 66]
   }
 };
 
@@ -143,6 +229,8 @@ function themeVars(themeName) {
     name: p.name,
     dark: p.dark,
     tech: p.tech,
+    glass: !!p.glass,
+    liquid: !!p.liquid,
     bgTop: rgb(p.bgTop),
     bgBot: rgb(p.bgBot),
     panelBg: rgba([p.bgTop[0], p.bgTop[1], p.bgTop[2], 244]),

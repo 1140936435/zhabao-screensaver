@@ -1,0 +1,344 @@
+/* ============================================================================
+ * 透明磨砂（frosted glass）主题 —— glass / glassLight
+ * ----------------------------------------------------------------------------
+ * 参数区间取自公开 glassmorphism 规范：
+ *   background rgba(255,255,255,.10)（深）/ .62（浅）
+ *   backdrop-filter blur(14–24px) saturate(160–180%)
+ *   border rgba(255,255,255,.35/.85) + 0 8px 32px rgba(0,0,0,.12–.37)
+ * 与液态玻璃主题（liquid / liquidLight）互不影响，可随时来回切换。
+ * ========================================================================= */
+
+html[data-glass="1"] {
+  --glass-blur-nav: 24px;
+  --glass-blur-card: 14px;
+  --glass-blur-pop: 30px;
+  --glass-sat: 160%;
+  --glass-sat-strong: 180%;
+
+  --glass-tint: rgba(255, 255, 255, 0.062);
+  --glass-tint-strong: rgba(255, 255, 255, 0.1);
+  --glass-tint-hover: rgba(255, 255, 255, 0.05);
+  --glass-line: rgba(255, 255, 255, 0.14);
+  --glass-line-strong: rgba(255, 255, 255, 0.22);
+  --glass-input: rgba(255, 255, 255, 0.07);
+
+  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  --glass-hi-strong: inset 0 1px 0 rgba(255, 255, 255, 0.26), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --glass-shadow: 0 14px 40px rgba(3, 7, 20, 0.46);
+  --glass-shadow-sm: 0 8px 26px rgba(3, 7, 20, 0.3);
+  --glass-shadow-pop: 0 24px 64px rgba(2, 5, 16, 0.56);
+
+  --glass-noise: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='160' height='160' filter='url(%23n)' opacity='0.55'/></svg>");
+  --glass-noise-opacity: 0.03;
+
+  --glass-ambient:
+    radial-gradient(62% 56% at 10% 4%, rgba(88, 120, 255, 0.4), transparent 62%),
+    radial-gradient(56% 52% at 92% 12%, rgba(158, 96, 255, 0.34), transparent 60%),
+    radial-gradient(58% 62% at 80% 96%, rgba(0, 196, 208, 0.26), transparent 64%),
+    radial-gradient(46% 48% at 16% 92%, rgba(255, 108, 176, 0.2), transparent 62%),
+    linear-gradient(160deg, var(--bg-top), var(--bg-bot));
+
+  --glass-shell-bg:
+    radial-gradient(72% 62% at 6% -6%, rgba(96, 132, 255, 0.38), transparent 62%),
+    radial-gradient(62% 58% at 94% 8%, rgba(156, 96, 255, 0.3), transparent 60%),
+    radial-gradient(64% 70% at 84% 104%, rgba(0, 190, 205, 0.24), transparent 62%),
+    linear-gradient(162deg, rgba(22, 28, 45, 0.95), rgba(8, 11, 20, 0.93));
+
+  --glass-scrollbar: rgba(255, 255, 255, 0.2);
+}
+
+html[data-glass="1"][data-theme="glassLight"] {
+  --glass-tint: rgba(255, 255, 255, 0.58);
+  --glass-tint-strong: rgba(255, 255, 255, 0.74);
+  --glass-tint-hover: rgba(255, 255, 255, 0.68);
+  --glass-line: rgba(255, 255, 255, 0.9);
+  --glass-line-strong: rgba(255, 255, 255, 0.98);
+  --glass-input: rgba(255, 255, 255, 0.76);
+
+  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --glass-hi-strong: inset 0 1px 0 rgba(255, 255, 255, 0.98), inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+  --glass-shadow: 0 14px 36px rgba(31, 45, 80, 0.16);
+  --glass-shadow-sm: 0 8px 22px rgba(31, 45, 80, 0.1);
+  --glass-shadow-pop: 0 24px 56px rgba(31, 45, 80, 0.22);
+  --glass-noise-opacity: 0.018;
+
+  --glass-ambient:
+    radial-gradient(62% 56% at 8% 2%, rgba(122, 152, 255, 0.55), transparent 60%),
+    radial-gradient(56% 54% at 94% 10%, rgba(214, 158, 255, 0.45), transparent 60%),
+    radial-gradient(58% 60% at 82% 98%, rgba(128, 232, 220, 0.4), transparent 62%),
+    radial-gradient(48% 46% at 12% 96%, rgba(255, 196, 170, 0.36), transparent 60%),
+    linear-gradient(160deg, var(--bg-top), var(--bg-bot));
+
+  --glass-shell-bg:
+    radial-gradient(72% 62% at 4% -6%, rgba(122, 152, 255, 0.5), transparent 62%),
+    radial-gradient(60% 58% at 96% 6%, rgba(214, 158, 255, 0.4), transparent 60%),
+    radial-gradient(62% 70% at 86% 104%, rgba(128, 232, 220, 0.36), transparent 62%),
+    linear-gradient(162deg, rgba(248, 251, 255, 0.94), rgba(226, 235, 250, 0.92));
+
+  --glass-scrollbar: rgba(30, 45, 80, 0.22);
+}
+
+/* 背景环境光画在 .app 上，窗口透明后四角仍是圆角 */
+html[data-glass="1"] .app {
+  background-color: var(--bg-top);
+  background-image: var(--glass-ambient);
+  background-repeat: no-repeat;
+  background-size: cover;
+  position: relative;
+  z-index: 1;
+}
+
+html[data-glass="1"] .app::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background-image: var(--glass-noise);
+  background-size: 160px 160px;
+  opacity: var(--glass-noise-opacity);
+  mix-blend-mode: overlay;
+}
+
+/* --------------------------------------------------------------- 侧栏 / 顶栏 */
+
+html[data-glass="1"] .side {
+  background: linear-gradient(180deg, var(--glass-tint-strong), var(--glass-tint) 42%, transparent);
+  border-right: 1px solid var(--glass-line);
+  -webkit-backdrop-filter: blur(var(--glass-blur-nav)) saturate(var(--glass-sat-strong));
+  backdrop-filter: blur(var(--glass-blur-nav)) saturate(var(--glass-sat-strong));
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.04), var(--glass-shadow-sm);
+}
+
+html[data-glass="1"] .logo {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--accent) 44%, transparent), color-mix(in srgb, var(--accent) 8%, transparent));
+  border: 1px solid color-mix(in srgb, var(--accent) 46%, transparent);
+  box-shadow: var(--glass-hi), 0 6px 16px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+html[data-glass="1"] .navitem {
+  border-radius: 12px;
+  transition: background 0.18s var(--ease), color 0.18s var(--ease), box-shadow 0.18s var(--ease);
+}
+
+html[data-glass="1"] .navitem:hover {
+  background: var(--glass-tint);
+  box-shadow: var(--glass-hi);
+}
+
+html[data-glass="1"] .navitem.active {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 24%, transparent), color-mix(in srgb, var(--accent) 8%, transparent));
+  box-shadow: var(--glass-hi), inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+html[data-glass="1"] .topbar {
+  background: var(--glass-tint);
+  border-bottom: 1px solid var(--glass-line);
+  -webkit-backdrop-filter: blur(var(--glass-blur-nav)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur-nav)) saturate(var(--glass-sat));
+  box-shadow: var(--glass-hi);
+}
+
+html[data-glass="1"] .pill {
+  background: var(--glass-tint);
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--glass-hi);
+  -webkit-backdrop-filter: blur(8px) saturate(var(--glass-sat));
+  backdrop-filter: blur(8px) saturate(var(--glass-sat));
+}
+
+html[data-glass="1"] .wbtn {
+  border-radius: 9px;
+  transition: background 0.16s var(--ease), color 0.16s var(--ease), box-shadow 0.16s var(--ease);
+}
+
+html[data-glass="1"] .wbtn:hover {
+  background: var(--glass-tint);
+  box-shadow: var(--glass-hi);
+}
+
+/* ------------------------------------------------------------- 内容卡片 */
+
+html[data-glass="1"] .tile,
+html[data-glass="1"] .wrow,
+html[data-glass="1"] .crow,
+html[data-glass="1"] .result,
+html[data-glass="1"] .theme-card {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+  box-shadow: var(--glass-hi), var(--glass-shadow-sm);
+  -webkit-backdrop-filter: blur(var(--glass-blur-card)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur-card)) saturate(var(--glass-sat));
+}
+
+html[data-glass="1"] .wrow:hover,
+html[data-glass="1"] .theme-card:hover {
+  background: var(--glass-tint-hover);
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--card-border));
+}
+
+html[data-glass="1"] .theme-card.on {
+  box-shadow: var(--glass-hi-strong), 0 0 0 1px color-mix(in srgb, var(--accent) 46%, transparent), var(--glass-shadow-sm);
+}
+
+html[data-glass="1"] .theme-swatch {
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--glass-hi);
+}
+
+html[data-glass="1"] .section-title::after {
+  background: linear-gradient(90deg, var(--glass-line-strong), transparent);
+}
+
+/* ------------------------------------------------------------- 表单 / 按钮 */
+
+html[data-glass="1"] .field input,
+html[data-glass="1"] .field select,
+html[data-glass="1"] .field textarea {
+  background: var(--glass-input);
+  border: 1px solid var(--glass-line);
+  border-radius: 10px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12), var(--glass-hi);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  transition: border-color 0.16s var(--ease), box-shadow 0.16s var(--ease);
+}
+
+html[data-glass="1"] .field input:focus,
+html[data-glass="1"] .field select:focus,
+html[data-glass="1"] .field textarea:focus {
+  border-color: color-mix(in srgb, var(--accent) 62%, transparent);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.1), 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+html[data-glass="1"] .btn {
+  background: var(--glass-tint-strong);
+  border: 1px solid var(--glass-line-strong);
+  border-radius: 10px;
+  box-shadow: var(--glass-hi), 0 6px 16px rgba(3, 7, 20, 0.18);
+  -webkit-backdrop-filter: blur(8px) saturate(var(--glass-sat));
+  backdrop-filter: blur(8px) saturate(var(--glass-sat));
+}
+
+html[data-glass="1"] .btn:hover {
+  background: var(--glass-tint-hover);
+}
+
+html[data-glass="1"] .btn.primary {
+  background: linear-gradient(140deg, color-mix(in srgb, var(--accent) 88%, white), var(--accent));
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  box-shadow: var(--glass-hi-strong), 0 10px 24px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+html[data-glass="1"] .btn.ghost {
+  background: transparent;
+  box-shadow: none;
+}
+
+html[data-glass="1"] .chip-tag,
+html[data-glass="1"] .kbd,
+html[data-glass="1"] .iconbtn.on {
+  background: var(--glass-tint);
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--glass-hi);
+}
+
+html[data-glass="1"] .switch {
+  background: var(--glass-input);
+  border: 1px solid var(--glass-line);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16);
+}
+
+/* ------------------------------------------------------------------ 弹层 */
+
+html[data-glass="1"] .toast {
+  background: var(--glass-tint-strong);
+  border: 1px solid var(--glass-line-strong);
+  border-radius: 14px;
+  box-shadow: var(--glass-hi), var(--glass-shadow-pop);
+  -webkit-backdrop-filter: blur(var(--glass-blur-pop)) saturate(var(--glass-sat-strong));
+  backdrop-filter: blur(var(--glass-blur-pop)) saturate(var(--glass-sat-strong));
+}
+
+html[data-glass="1"] ::-webkit-scrollbar-thumb {
+  background: var(--glass-scrollbar);
+}
+
+/* --------------------------------------------------------------- 看板窗口 */
+
+html[data-glass="1"] .board-shell {
+  background-image: var(--glass-shell-bg);
+  background-color: transparent;
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--glass-hi), var(--glass-shadow);
+}
+
+html[data-glass="1"] .board-section {
+  background: var(--glass-tint);
+  border: 1px solid var(--glass-line);
+  border-radius: calc(18px * var(--scale, 1));
+  padding: calc(9px * var(--scale, 1)) calc(9px * var(--scale, 1)) calc(11px * var(--scale, 1));
+  box-shadow: var(--glass-hi), var(--glass-shadow-sm);
+  -webkit-backdrop-filter: blur(var(--glass-blur-nav)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur-nav)) saturate(var(--glass-sat));
+}
+
+html[data-glass="1"] .board-section .card {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-glass="1"] .board-section .card:hover {
+  background: var(--glass-tint-hover);
+}
+
+html[data-glass="1"] .tool {
+  background: var(--glass-tint);
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--glass-hi);
+  -webkit-backdrop-filter: blur(12px) saturate(var(--glass-sat));
+  backdrop-filter: blur(12px) saturate(var(--glass-sat));
+}
+
+html[data-glass="1"] .tool:hover {
+  background: var(--glass-tint-hover);
+}
+
+html[data-glass="1"] .tool.on {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 44%, transparent);
+  color: var(--accent);
+}
+
+html[data-glass="1"] .board-fold {
+  background: var(--glass-tint);
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--glass-hi);
+}
+
+/* --------------------------------------------------------------- 降级兜底 */
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html[data-glass="1"] .side,
+  html[data-glass="1"] .topbar {
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+  }
+
+  html[data-glass="1"] .tile,
+  html[data-glass="1"] .wrow,
+  html[data-glass="1"] .crow,
+  html[data-glass="1"] .result,
+  html[data-glass="1"] .theme-card,
+  html[data-glass="1"] .board-section {
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+  }
+
+  html[data-glass="1"] .board-section .card {
+    background: transparent;
+  }
+}

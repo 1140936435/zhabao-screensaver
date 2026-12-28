@@ -7,7 +7,14 @@ const { normalizeSections, normalizePanels } = require('./layout');
 
 /** 与 Android 版 ConfigStore 字段保持一致的配置仓（JSON 文件，原子写入）。 */
 const DEFAULTS = {
-  theme: 'door', // door | tech | oled
+  theme: 'door', // door | tech | oled | glass | glassLight | liquid | liquidLight
+  // 液态玻璃外观（仅对 liquid / liquidLight 生效）
+  liquidOpacity: 10, // 玻璃底色不透明度 0–60%
+  liquidTint: '#ffffff', // 玻璃色调
+  liquidRefraction: 40, // 液态感（边缘折射强度）0–100
+  liquidGlow: 16, // 跟随鼠标的光晕强度 0–40
+  liquidGlowSize: 18, // 光晕大小 0–100
+  liquidBackdrop: 30, // 桌面透视 0–100（100 = 完全看清桌面壁纸）
   city: '北京',
   province: '北京',
   modules: 'utility,oil,gold,weather',
@@ -94,10 +101,20 @@ class ConfigStore {
   }
 
   normalize(obj) {
-    if (!['door', 'tech', 'oled', 'light'].includes(obj.theme)) obj.theme = 'door';
+    if (!['door', 'tech', 'oled', 'glass', 'glassLight', 'liquid', 'liquidLight', 'light'].includes(obj.theme)) obj.theme = 'door';
     if (obj.theme === 'light') obj.theme = 'tech';
-    obj.city = String(obj.city || '长春').trim() || '长春';
-    obj.province = String(obj.province || '吉林');
+    const num = (v, min, max, fallback) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : fallback;
+    };
+    obj.liquidOpacity = num(obj.liquidOpacity, 0, 60, 10);
+    obj.liquidRefraction = num(obj.liquidRefraction, 0, 100, 40);
+    obj.liquidGlow = num(obj.liquidGlow, 0, 40, 16);
+    obj.liquidGlowSize = num(obj.liquidGlowSize, 0, 100, 18);
+    obj.liquidBackdrop = num(obj.liquidBackdrop, 0, 100, 30);
+    obj.liquidTint = /^#[0-9a-f]{6}$/i.test(String(obj.liquidTint || '')) ? String(obj.liquidTint) : '#ffffff';
+    obj.city = String(obj.city || '北京').trim() || '北京';
+    obj.province = String(obj.province || '北京');
     obj.fontScale = Math.max(0.7, Math.min(2.0, Number(obj.fontScale) || 1));
     obj.dataSourceSec = Math.max(20, Math.min(86400, Number(obj.dataSourceSec) || 120));
     obj.refreshSec = Math.max(20, Math.min(3600, Number(obj.refreshSec) || 60));
@@ -193,9 +210,13 @@ class ConfigStore {
   save() {
     try {
       fs.mkdirSync(this.dir, { recursive: true });
+      const text = JSON.stringify(this.data, null, 2);
+      // 定时同步 / 窗口移动会频繁触发保存，内容没变就跳过同步写盘
+      if (text === this._savedText) return;
       const tmp = `${this.file}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2), 'utf8');
+      fs.writeFileSync(tmp, text, 'utf8');
       fs.renameSync(tmp, this.file);
+      this._savedText = text;
     } catch (err) {
       console.error('[config] 保存失败:', err.message);
     }

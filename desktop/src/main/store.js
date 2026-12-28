@@ -67,7 +67,11 @@ class Store {
     try {
       const root = {};
       for (const [id, c] of this.external.entries()) root[id] = c;
-      fs.writeFileSync(this.externalFile, JSON.stringify(root, null, 2), 'utf8');
+      const text = JSON.stringify(root, null, 2);
+      // 每轮数据源同步都会走到这里，内容没变就不要写盘
+      if (text === this._externalText) return;
+      fs.writeFileSync(this.externalFile, text, 'utf8');
+      this._externalText = text;
     } catch (err) {
       console.error('[store] 外部卡片保存失败:', err.message);
     }
@@ -149,11 +153,11 @@ class Store {
     return this.builtin.get(id) || this.external.get(id) || null;
   }
 
-  /** 分区声明的卡片：'__external__' 展开为全部外部卡片。 */
-  resolveSectionCards(section) {
+  /** 分区声明的卡片：'__external__' 展开为全部外部卡片。传入 allCards 可复用已排好序的快照。 */
+  resolveSectionCards(section, allCards) {
     const ids = new Set(section.cards || []);
     const out = [];
-    for (const c of this.snapshot()) {
+    for (const c of allCards || this.snapshot()) {
       if (ids.has(c.id) || (ids.has('__external__') && c.external)) out.push(c);
     }
     return out;

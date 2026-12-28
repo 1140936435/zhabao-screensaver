@@ -1,15 +1,22 @@
 /* 控制中心：左侧导航 + 内容区，跟随主题强调色 */
 
+html,
 body {
-  background:
-    radial-gradient(120% 100% at 100% 0%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 46%),
-    var(--bg-top);
+  background: transparent;
+}
+
+body {
   color: var(--text-main);
 }
 
 .app {
   display: flex;
   height: 100vh;
+  background:
+    radial-gradient(120% 100% at 100% 0%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 46%),
+    var(--bg-top);
+  border-radius: 14px;
+  overflow: hidden;
 }
 
 /* ---------------------------------------------------------------- 侧栏 */
@@ -564,8 +571,48 @@ body {
 /* 主题卡 */
 .themes {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 10px;
+}
+
+/* 液态玻璃外观微调 */
+.liquid-tune {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed color-mix(in srgb, var(--text-main) 12%, transparent);
+}
+
+.lt-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.lt-head .muted {
+  font-weight: 400;
+}
+
+.field input[type="range"] {
+  height: 26px;
+  padding: 0;
+  accent-color: var(--accent);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.field input[type="color"] {
+  height: 32px;
+  padding: 3px;
+  cursor: pointer;
+}
+
+.field label b {
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .theme-card {

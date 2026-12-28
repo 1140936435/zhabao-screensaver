@@ -26,6 +26,7 @@ let prevCpu = sampleCpu();
 let prevNet = null;
 let timerFast = null;
 let timerSlow = null;
+let baselineTimer = null;
 let listeners = new Set();
 
 function sampleCpu() {
@@ -123,53 +124,58 @@ function ps(command, timeout = 6000) {
   });
 }
 
-async function refreshNet() {
+/**
+ * 网络吞吐 + 电池：合并成一次 PowerShell 调用。
+ * 原来 15 秒要起两个 powershell.exe 进程，光是解释器启动就是一整块常驻开销；
+ * 合并后每次只起一个，24 小时常驻明显更省 CPU。
+ */
+async function refreshSlow() {
   const out = await ps(
-    '$a = Get-NetAdapterStatistics; $r = ($a | Measure-Object -Property ReceivedBytes -Sum).Sum; ' +
-      '$t = ($a | Measure-Object -Property SentBytes -Sum).Sum; Write-Output ($r.ToString() + "|" + $t.ToString())'
+    '$a = Get-NetAdapterStatistics; ' +
+      '$r = ($a | Measure-Object -Property ReceivedBytes -Sum).Sum; ' +
+      '$t = ($a | Measure-Object -Property SentBytes -Sum).Sum; ' +
+      '$b = Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue | Select-Object -First 1; ' +
+      'if ($b) { "$r|$t|$($b.EstimatedChargeRemaining)|$($b.BatteryStatus)" } else { "$r|$t|none|0" }',
+    9000
   );
   if (!out || !out.includes('|')) return;
-  const [r, t] = out.split('|').map((v) => Number(v) || 0);
+  const [rRaw, tRaw, pctRaw, statusRaw] = out.split('|');
+  const rxTotal = Number(rRaw) || 0;
+  const txTotal = Number(tRaw) || 0;
+
+  // BatteryStatus: 2 = 接通电源（充电/满电）；无电池设备返回 none
+  const percent = Number(pctRaw);
+  stats.battery = pctRaw === 'none' || !Number.isFinite(percent) ? null : { percent, charging: Number(statusRaw) === 2 };
+
   const ts = Date.now();
-  const ip = primaryIp();
   if (!prevNet) {
     // 首次采样只作为基线，1.2 秒后再采一次算出速率
-    prevNet = { rx: r, tx: t, ts };
-    setTimeout(() => {
-      refreshNet().catch(() => {});
+    prevNet = { rx: rxTotal, tx: txTotal, ts };
+    clearTimeout(baselineTimer);
+    baselineTimer = setTimeout(() => {
+      baselineTimer = null;
+      refreshSlow().catch(() => {});
     }, 1200);
+    emit();
     return;
   }
-  const dt = Math.max(0.2, (ts - prevNet.ts) / 1000);
-  stats.net = {
-    rx: (r - prevNet.rx) / dt,
-    tx: (t - prevNet.tx) / dt,
-    rxText: formatRate((r - prevNet.rx) / dt),
-    txText: formatRate((t - prevNet.tx) / dt),
-    ip: ip.ip,
-    iface: ip.name
-  };
-  prevNet = { rx: r, tx: t, ts };
+  const elapsed = (ts - prevNet.ts) / 1000;
+  const ip = primaryIp();
+  // 间隔太短（例如手动刷新触发的重复采样）时不重算速率，只推进基线，避免出现假尖峰
+  if (elapsed >= 1) {
+    const rx = Math.max(0, (rxTotal - prevNet.rx) / elapsed);
+    const tx = Math.max(0, (txTotal - prevNet.tx) / elapsed);
+    stats.net = {
+      rx,
+      tx,
+      rxText: formatRate(rx),
+      txText: formatRate(tx),
+      ip: ip.ip,
+      iface: ip.name
+    };
+  }
+  prevNet = { rx: rxTotal, tx: txTotal, ts };
   emit();
-}
-
-async function refreshBattery() {
-  const out = await ps(
-    '$b = Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue | Select-Object -First 1; ' +
-      'if ($b) { "$($b.EstimatedChargeRemaining)|$($b.BatteryStatus)" } else { "none" }'
-  );
-  if (!out || out === 'none') {
-    stats.battery = null;
-    return;
-  }
-  const [pct, status] = out.split('|');
-  const percent = Number(pct);
-  if (!Number.isFinite(percent)) {
-    stats.battery = null;
-    return;
-  }
-  // BatteryStatus: 2 = 接通电源（充电/满电）
-  stats.battery = { percent, charging: Number(status) === 2 };
 }
 
 function tickFast() {
@@ -203,22 +209,22 @@ const Monitor = {
     tickFast();
     timerFast = setInterval(tickFast, 1500);
     timerSlow = setInterval(() => {
-      refreshNet().catch(() => {});
-      refreshBattery().catch(() => {});
+      refreshSlow().catch(() => {});
     }, 15000);
-    refreshNet().catch(() => {});
-    refreshBattery().catch(() => {});
+    refreshSlow().catch(() => {});
   },
   stop() {
     clearInterval(timerFast);
     clearInterval(timerSlow);
+    clearTimeout(baselineTimer);
     timerFast = null;
     timerSlow = null;
+    baselineTimer = null;
   },
   /** 供自检使用：立即刷新一次慢指标并返回快照。 */
   async sample() {
     tickFast();
-    await Promise.all([refreshNet().catch(() => {}), refreshBattery().catch(() => {})]);
+    await refreshSlow().catch(() => {});
     return stats;
   }
 };
