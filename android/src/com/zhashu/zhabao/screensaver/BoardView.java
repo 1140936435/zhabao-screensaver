@@ -23,6 +23,7 @@ import org.json.JSONObject;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -94,6 +95,8 @@ public final class BoardView extends View implements DataModels.Listener {
     private boolean longPressed = false;
     private boolean movedEnough = false;
     private long buttonDebounceMs = 0L;
+    /** 每个动作最近一次触发时间：冷却期内忽略重复点击，避免设备重复执行（放粮类动作尤甚）。 */
+    private final Map<String, Long> actionStamp = new HashMap<>();
 
     // ---- 编辑态 ----
     private String dragCardId = null;
@@ -384,7 +387,10 @@ public final class BoardView extends View implements DataModels.Listener {
             if (e.getValue().contains(bx, by)) {
                 long now = System.currentTimeMillis();
                 if (now - buttonDebounceMs < 600L) return;
+                Long last = actionStamp.get(e.getKey());
+                if (last != null && now - last < 2000L) return;   // 同一动作 2s 冷却
                 buttonDebounceMs = now;
+                actionStamp.put(e.getKey(), now);
                 triggerAction(e.getKey());
                 return;
             }

@@ -1,6 +1,8 @@
 /* 卡片渲染（DOM 版 Canvas 卡片）：统计块自适应字号、进度条、按钮磁贴、原地增量更新 */
 (function () {
   const UNITS = ['kWh', 'm³', '°C', '%', 'W', 'g', '元', '度', '天', '级'];
+  /** 动作触发时间戳：同一 action 的重复点击在冷却期内被忽略。 */
+  const ACTION_STAMP = new Map();
 
   function esc(str) {
     return String(str == null ? '' : str).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -105,12 +107,20 @@
       ev.stopPropagation();
       const action = btn.dataset.action;
       if (!action) return;
+      // 同一动作 1.5s 内只发一次：连点或重复事件不应让设备重复执行（放粮这类动作尤其不能重复）
+      const stamp = Date.now();
+      if (stamp - (ACTION_STAMP.get(action) || 0) < 1500) return;
+      ACTION_STAMP.set(action, stamp);
       btn.classList.add('is-busy');
+      btn.disabled = true;
       try {
         const ret = await window.zbd.runAction(action);
         if (ret && ret.ok === false) console.warn('[action]', ret.error);
       } finally {
-        setTimeout(() => btn.classList.remove('is-busy'), 500);
+        setTimeout(() => {
+          btn.classList.remove('is-busy');
+          btn.disabled = false;
+        }, 600);
       }
     });
 

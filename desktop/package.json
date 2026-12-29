@@ -1,6 +1,6 @@
 {
   "name": "zhabao-desktop",
-  "version": "1.1.6",
+  "version": "1.1.7",
   "description": "渣宝桌面 · 桌面组件化看板（Windows）",
   "main": "src/main/main.js",
   "author": "zhashu",
