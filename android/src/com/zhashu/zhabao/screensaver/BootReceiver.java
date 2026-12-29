@@ -10,6 +10,8 @@ import android.content.Intent;
 public final class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
+        // 设置页可关闭开机自启；关闭后连后台服务也不启动，完全交给用户手动打开
+        if (!ConfigStore.get(context).autoStart) return;
         CoreService.ensureStarted(context);
         // 部分定制系统不允许第三方应用设为默认桌面，这里再主动拉起一次看板做兜底
         try {

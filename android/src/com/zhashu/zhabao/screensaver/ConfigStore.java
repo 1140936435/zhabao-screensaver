@@ -32,6 +32,8 @@ public final class ConfigStore {
     public String remoteImageUrl = "";
     public int refreshSec = 60;
     public int httpPort = 8899;
+    /** 开机自启：关闭后 BootReceiver 不再拉起看板（系统「自启动」权限仍需手动放行）。 */
+    public boolean autoStart = true;
     /** 可选的局域网接口密钥；留空表示不校验（默认，兼容老用法）。 */
     public String apiToken = "";
 
@@ -149,6 +151,7 @@ public final class ConfigStore {
         if (obj.has("remote_image_url")) remoteImageUrl = obj.optString("remote_image_url", "").trim();
         if (obj.has("refresh_sec")) refreshSec = Math.max(10, Math.min(3600, obj.optInt("refresh_sec", 60)));
         if (obj.has("http_port")) httpPort = Math.max(1024, Math.min(65535, obj.optInt("http_port", 8899)));
+        if (obj.has("auto_start")) autoStart = obj.optBoolean("auto_start", true);
         if (obj.has("api_token")) apiToken = obj.optString("api_token", apiToken).trim();
         if (obj.has("font_scale")) fontScale = (float) Math.max(0.7, Math.min(2.0, obj.optDouble("font_scale", 1.0)));
         if (obj.has("header_style")) {
@@ -254,6 +257,7 @@ public final class ConfigStore {
             obj.put("remote_image_url", remoteImageUrl);
             obj.put("refresh_sec", refreshSec);
             obj.put("http_port", httpPort);
+            obj.put("auto_start", autoStart);
             obj.put("api_token", apiToken);
             obj.put("font_scale", fontScale);
             obj.put("header_style", headerStyle);
