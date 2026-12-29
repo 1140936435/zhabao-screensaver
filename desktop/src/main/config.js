@@ -25,7 +25,7 @@ const DEFAULTS = {
   dataSourceSec: 120,
   refreshSec: 60,
 
-  elecBalance: -1,
+  elecBalance: null,
   elecUsage: '',
   elecMonthCost: 0,
   elecAutoPay: false,
@@ -125,7 +125,11 @@ class ConfigStore {
     obj.dataSourceUrl = String(obj.dataSourceUrl || '').trim();
     obj.elecSource = obj.elecSource === 'sgcc' ? 'sgcc' : '';
     obj.elecSourceAt = Number(obj.elecSourceAt) || 0;
-    obj.sgccEnabled = obj.sgccEnabled !== false;
+    // 余额：null 表示未录入（-1 为历史哨兵值），负数表示欠费
+    const eb = Number(obj.elecBalance);
+    obj.elecBalance = obj.elecBalance == null || eb === -1 || !Number.isFinite(eb) ? null : eb;
+    // 电费统一以 NAS 采集端为准：桌面直连国网默认关闭，需要时在控制中心手动开启
+    obj.sgccEnabled = obj.sgccEnabled === true;
     obj.sgccAccount = String(obj.sgccAccount || '').trim();
     obj.sgccPasswordMd5 = String(obj.sgccPasswordMd5 || '').trim().toLowerCase();
     obj.sgccConsTail = String(obj.sgccConsTail || '').trim();

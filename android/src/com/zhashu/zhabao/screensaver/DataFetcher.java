@@ -144,7 +144,9 @@ public final class DataFetcher {
     private static void applyDataSource(Context ctx, ConfigStore cfg, JSONObject root) {
         JSONObject elec = root.optJSONObject("electricity");
         if (elec != null) {
-            if (elec.has("balance")) cfg.elecBalance = elec.optDouble("balance", cfg.elecBalance);
+            if (elec.has("balance") && !elec.isNull("balance")) {
+                cfg.elecBalance = elec.optDouble("balance", cfg.elecBalance);
+            }
             if (elec.has("month_cost")) cfg.elecMonthCost = elec.optDouble("month_cost", cfg.elecMonthCost);
             if (elec.has("auto_pay")) cfg.elecAutoPay = elec.optBoolean("auto_pay", cfg.elecAutoPay);
             String u = optText(elec, "month_usage");
@@ -292,8 +294,35 @@ public final class DataFetcher {
     private static DataModels.CardItem makeUtilityItem(
             String name, double balance, String usage, double monthCost,
             double usageThisMonth, double usageWeek, boolean autoPay) {
-        if (balance < 0) {
+        if (Double.isNaN(balance)) {
             return DataModels.CardItem.progress(name, "待录入", "手机扫码配置页录入", 0f, "muted");
+        }
+        if (balance < 0) {
+            // 负余额 = 欠费：红色预警，可用天数无意义，改为展示欠费金额
+            double owe = Math.abs(balance);
+            boolean isElecOwe = "电费".equals(name);
+            boolean freshOwe = isElecOwe && (usageThisMonth >= 0 || usageWeek >= 0);
+            StringBuilder oweSub = new StringBuilder(String.format(Locale.CHINA, "欠费¥%.2f", owe));
+            if (freshOwe) {
+                if (usageThisMonth >= 0) {
+                    oweSub.append(String.format(Locale.CHINA, " · 本月%.1f度", usageThisMonth));
+                }
+                if (usageWeek >= 0) {
+                    oweSub.append(String.format(Locale.CHINA, " · 近7天%.0f度", usageWeek));
+                }
+            } else if (usage != null && !usage.isEmpty()) {
+                if (isElecOwe) {
+                    oweSub.append(" · 上月")
+                            .append(usage.trim().replaceAll("(?i)\\s*kWh", "").trim())
+                            .append("度");
+                } else {
+                    oweSub.append(" · ").append(usage);
+                }
+            }
+            oweSub.append(" · 请及时充值");
+            if (autoPay) oweSub.append(" · 自动充");
+            return DataModels.CardItem.progress(name, String.format(Locale.CHINA, "-¥%.2f", owe),
+                    oweSub.toString(), 0f, "crit");
         }
         String val = String.format(Locale.CHINA, "¥%.2f", balance);
         float daysLeft = 30f;

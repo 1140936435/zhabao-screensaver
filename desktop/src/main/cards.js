@@ -40,14 +40,33 @@ const BILLING_DAYS = 30;
 
 /** 电费/燃气：余额 + 日均推算可用天数 + 预警着色（与 Android 版逻辑一致）。 */
 function utilityItem(name, balance, usage, monthCost, usageThisMonth, usageWeek, autoPay, source) {
-  if (!(Number(balance) >= 0)) {
+  const bal = balance == null ? NaN : Number(balance);
+  if (!Number.isFinite(bal)) {
     return progress(name, '待录入', '控制中心可录入金额', 0, 'muted');
   }
-  const val = `¥${Number(balance).toFixed(2)}`;
+  if (bal < 0) {
+    // 负余额 = 欠费：红色预警，可用天数无意义，改为展示欠费金额
+    const owe = Math.abs(bal);
+    const isElecOwe = name === '电费';
+    const freshOwe = isElecOwe && (usageThisMonth >= 0 || usageWeek >= 0);
+    const subParts = [`欠费¥${owe.toFixed(2)}`];
+    if (freshOwe) {
+      if (usageThisMonth >= 0) subParts.push(`本月${Number(usageThisMonth).toFixed(1)}度`);
+      if (usageWeek >= 0) subParts.push(`近7天${Math.round(Number(usageWeek))}度`);
+    } else if (usage) {
+      const u = String(usage).trim();
+      subParts.push(isElecOwe ? `上月${u.replace(/\s*kWh/i, '').trim()}度` : u);
+    }
+    subParts.push('请及时充值');
+    if (autoPay) subParts.push('自动充');
+    if (source) subParts.push(source);
+    return progress(name, `-¥${owe.toFixed(2)}`, subParts.join(' · '), 0, 'crit');
+  }
+  const val = `¥${bal.toFixed(2)}`;
   let daysLeft = 30;
   if (monthCost > 0.1) {
     const daily = monthCost / BILLING_DAYS;
-    daysLeft = Math.max(0, balance / Math.max(0.01, daily));
+    daysLeft = Math.max(0, bal / Math.max(0.01, daily));
   }
   const parts = [];
   const isElec = name === '电费';

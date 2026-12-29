@@ -157,7 +157,7 @@ public final class LocalHttpServer {
             resp.put("data_source_url", cfg.dataSourceUrl);
             resp.put("data_source_last_ok_ms", cfg.dataSourceLastOkMs);
             resp.put("data_source_last_error", cfg.dataSourceLastError);
-            resp.put("elec_balance", cfg.elecBalance);
+            resp.put("elec_balance", Double.isNaN(cfg.elecBalance) ? JSONObject.NULL : (Object) cfg.elecBalance);
             resp.put("gas_balance", cfg.gasBalance);
             resp.put("cards_count", repo.snapshotAll().size());
             resp.put("mem_used_mb", usedMb);
@@ -208,7 +208,9 @@ public final class LocalHttpServer {
             JSONObject obj = new JSONObject(body.isEmpty() ? "{}" : body);
             String type = obj.optString("type", "").toLowerCase();
             if ("electricity".equals(type) || "dian".equals(type)) {
-                if (obj.has("balance")) cfg.elecBalance = obj.optDouble("balance", cfg.elecBalance);
+                if (obj.has("balance") && !obj.isNull("balance")) {
+                    cfg.elecBalance = obj.optDouble("balance", cfg.elecBalance);
+                }
                 if (obj.has("month_usage")) cfg.elecUsage = obj.optString("month_usage", cfg.elecUsage);
                 if (obj.has("month_cost")) cfg.elecMonthCost = obj.optDouble("month_cost", cfg.elecMonthCost);
                 if (obj.has("auto_pay")) cfg.elecAutoPay = obj.optBoolean("auto_pay", cfg.elecAutoPay);
@@ -386,8 +388,8 @@ public final class LocalHttpServer {
                 + "function sb(){p('/api/v1/config',{city:city.value,theme:theme.value,modules:modules.value,api_token:tk()});}"
                 + "async function tds(){const u=ds.value.trim();if(!u){dss.className='t er';dss.innerText='请填写 NAS 地址';return;}"
                 + "dss.className='t';dss.innerText='测试中...';const s=await q('/api/v1/datasource/test',{data_source_url:u});"
-                + "if(s.ok){let t='连接成功';if(s.j.elec_balance!==undefined)t+=' · 电费 ¥'+Number(s.j.elec_balance).toFixed(2);"
-                + "if(s.j.gas_balance!==undefined)t+=' · 燃气 ¥'+Number(s.j.gas_balance).toFixed(2);"
+                + "if(s.ok){let t='连接成功';if(s.j.elec_balance!=null)t+=' · 电费 ¥'+Number(s.j.elec_balance).toFixed(2);"
+                + "if(s.j.gas_balance!=null)t+=' · 燃气 ¥'+Number(s.j.gas_balance).toFixed(2);"
                 + "if(s.j.cards_count)t+=' · 卡片'+s.j.cards_count+'张';dss.className='t ok';dss.innerText=t;}"
                 + "else{dss.className='t er';dss.innerText='连接失败：'+(s.j.error||'请检查地址与网络');}}"
                 + "async function svds(){const u=ds.value.trim();const s=await p('/api/v1/config',{data_source_url:u});"
@@ -405,6 +407,6 @@ public final class LocalHttpServer {
     }
 
     private static String fmtVal(double v) {
-        return v < 0 ? "" : String.valueOf(v);
+        return Double.isNaN(v) ? "" : String.valueOf(v);
     }
 }

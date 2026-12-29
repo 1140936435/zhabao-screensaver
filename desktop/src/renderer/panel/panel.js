@@ -361,7 +361,7 @@
         <div class="tile">
           <div class="section-title" style="margin-top:0">电费</div>
           <div class="form-grid">
-            <div class="field"><label>余额（元，-1 表示待录入）</label><input id="elecBalance" type="number" step="0.01" /></div>
+            <div class="field"><label>余额（元，负数表示欠费，留空表示待录入）</label><input id="elecBalance" type="number" step="0.01" /></div>
             <div class="field"><label>本月用量</label><input id="elecUsage" placeholder="312 kWh" /></div>
             <div class="field"><label>本月费用（元）</label><input id="elecCost" type="number" step="0.01" /></div>
             <div class="field"><label>自动充值</label><button class="switch" id="elecAuto"></button></div>
@@ -459,7 +459,8 @@
       } else if (id === 'dsSec') {
         await patch({ dataSourceSec: Number(val('dsSec')) }, '同步间隔已保存');
       } else if (id === 'elecBalance') {
-        await patch({ elecBalance: Number(val('elecBalance')) }, '电费余额已保存');
+        const raw = val('elecBalance');
+        await patch({ elecBalance: raw === '' ? null : Number(raw) }, '电费余额已保存');
       } else if (id === 'elecUsage') {
         await patch({ elecUsage: val('elecUsage') });
       } else if (id === 'elecCost') {
@@ -590,7 +591,7 @@
     };
     setVal('dsUrl', cfg.dataSourceUrl);
     setVal('dsSec', cfg.dataSourceSec);
-    setVal('elecBalance', cfg.elecBalance);
+    setVal('elecBalance', cfg.elecBalance == null ? '' : cfg.elecBalance);
     setVal('elecUsage', cfg.elecUsage);
     setVal('elecCost', cfg.elecMonthCost);
     setVal('gasBalance', cfg.gasBalance);

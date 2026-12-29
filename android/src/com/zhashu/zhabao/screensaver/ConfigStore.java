@@ -43,7 +43,8 @@ public final class ConfigStore {
     public String layoutSlotsJson = "[]";      // [{card_id, col, row, col_span, row_span}]
 
     // 水电燃气（支持手机网页录入 / Webhook 短信推送）
-    public double elecBalance = -1;
+    /** 电费余额：NaN = 未录入，负数 = 欠费。 */
+    public double elecBalance = Double.NaN;
     public String elecUsage = "";
     public double elecMonthCost = 0;
     public boolean elecAutoPay = false;
@@ -165,7 +166,11 @@ public final class ConfigStore {
             }
         }
 
-        if (obj.has("elec_balance")) elecBalance = obj.optDouble("elec_balance", elecBalance);
+        if (obj.has("elec_balance") && !obj.isNull("elec_balance")) {
+            double eb = obj.optDouble("elec_balance", Double.NaN);
+            // -1 是历史“未录入”哨兵值，迁移为 NaN；其余负数保留为欠费
+            elecBalance = eb == -1d ? Double.NaN : eb;
+        }
         if (obj.has("elec_usage")) elecUsage = obj.optString("elec_usage", elecUsage);
         if (obj.has("elec_month_cost")) elecMonthCost = obj.optDouble("elec_month_cost", elecMonthCost);
         if (obj.has("elec_auto_pay")) elecAutoPay = obj.optBoolean("elec_auto_pay", elecAutoPay);
@@ -256,7 +261,8 @@ public final class ConfigStore {
             obj.put("grid_rows", gridRows);
             try { obj.put("slots", new JSONArray(layoutSlotsJson)); } catch (Throwable e) { obj.put("slots", new JSONArray()); }
 
-            obj.put("elec_balance", elecBalance);
+            if (Double.isNaN(elecBalance)) obj.put("elec_balance", JSONObject.NULL);
+            else obj.put("elec_balance", elecBalance);
             obj.put("elec_usage", elecUsage);
             obj.put("elec_month_cost", elecMonthCost);
             obj.put("elec_auto_pay", elecAutoPay);
