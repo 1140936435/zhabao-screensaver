@@ -376,6 +376,27 @@ public final class DataFetcher {
         return DataModels.CardItem.progress(name, val, sub.toString(), pct, level);
     }
 
+    /** 成品油「十个工作日一调」：从本期调价日往后数 10 个工作日（跳过周末，遇法定节假日会顺延）。 */
+    private static String nextAdjustDate(String lastDate) {
+        try {
+            SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.CHINA);
+            f.setLenient(false);
+            Date d = f.parse(lastDate);
+            if (d == null) return "";
+            java.util.Calendar c = java.util.Calendar.getInstance();
+            c.setTime(d);
+            int left = 10;
+            while (left > 0) {
+                c.add(java.util.Calendar.DAY_OF_MONTH, 1);
+                int wd = c.get(java.util.Calendar.DAY_OF_WEEK);
+                if (wd != java.util.Calendar.SATURDAY && wd != java.util.Calendar.SUNDAY) left--;
+            }
+            return f.format(c.getTime());
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
     private static DataModels.Card buildMarketCard(ConfigStore cfg, boolean wantOil, boolean wantGold) {
         DataModels.Card card = new DataModels.Card();
         card.id = "market";
@@ -402,10 +423,14 @@ public final class DataFetcher {
                     double v0 = row.optDouble("V0", 0);
                     String date = row.optString("DIM_DATE", "").split(" ")[0];
                     if (v92 > 0) {
+                        // 东财给的是本期调价生效日，卡片上改为展示下一轮调价窗口
+                        String nextDate = nextAdjustDate(date);
+                        String sub = (nextDate.isEmpty() ? "调价日 " + date : "下次调价 " + nextDate + "（预计）")
+                                + (v0 > 0 ? String.format(Locale.CHINA, " · 0# ¥%.2f", v0) : "");
                         card.items.add(DataModels.CardItem.metric(
                                 "汽油",
                                 String.format(Locale.CHINA, "¥%.2f / ¥%.2f", v92, v95),
-                                "调价日 " + date + (v0 > 0 ? String.format(Locale.CHINA, " · 0# ¥%.2f", v0) : ""),
+                                sub,
                                 "ok"));
                         oilOk = true;
                     }
@@ -452,6 +477,44 @@ public final class DataFetcher {
         return card;
     }
 
+    /** wttr.in 天气描述的中文兜底映射（lang_zh 仍返回英文时使用），顺序即优先级。 */
+    private static final String[][] WEATHER_ZH = {
+            {"thunder", "雷阵雨"}, {"thundery", "雷阵雨"},
+            {"blizzard", "暴雪"},
+            {"torrential", "暴雨"},
+            {"heavy snow", "大雪"},
+            {"moderate snow", "中雪"},
+            {"light snow", "小雪"}, {"patchy snow", "小雪"}, {"blowing snow", "小雪"},
+            {"heavy rain", "大雨"},
+            {"moderate rain", "中雨"},
+            {"sleet", "雨夹雪"},
+            {"freezing rain", "冻雨"}, {"ice pellets", "冻雨"},
+            {"light rain", "小雨"}, {"patchy rain", "小雨"}, {"drizzle", "小雨"},
+            {"freezing fog", "冻雾"},
+            {"severe smog", "重度霾"},
+            {"moderate smog", "中度霾"},
+            {"smog", "霾"}, {"smoky", "霾"}, {"smoke", "霾"},
+            {"dust", "浮尘"}, {"sand", "浮尘"},
+            {"haze", "霾"},
+            {"mist", "薄雾"},
+            {"fog", "雾"},
+            {"overcast", "阴"},
+            {"partly cloudy", "多云"},
+            {"cloudy", "多云"},
+            {"sunny", "晴"}, {"clear", "晴"}
+    };
+
+    private static String localizeWeather(String desc) {
+        String s = desc == null ? "" : desc.trim();
+        if (s.isEmpty()) return "实时天气";
+        if (s.matches(".*[\\u4e00-\\u9fa5].*")) return s;
+        String lower = s.toLowerCase(Locale.CHINA);
+        for (String[] pair : WEATHER_ZH) {
+            if (lower.contains(pair[0])) return pair[1];
+        }
+        return s;
+    }
+
     private static DataModels.Card buildWeatherCard(ConfigStore cfg) {
         DataModels.Card card = new DataModels.Card();
         card.id = "weather";
@@ -475,6 +538,8 @@ public final class DataFetcher {
                 if (zhArr != null && zhArr.length() > 0) {
                     desc = zhArr.getJSONObject(0).optString("value", desc);
                 }
+                // wttr.in 的中文翻译经常仍然返回英文（如 Severe smog），这里按关键词兜底翻译
+                desc = localizeWeather(desc);
                 card.items.add(DataModels.CardItem.metric("当前温度", temp + "°C", desc + " · 体感 " + feels + "°C", "ok"));
                 card.items.add(DataModels.CardItem.kv("相对湿度", hum + "%", "ok"));
 

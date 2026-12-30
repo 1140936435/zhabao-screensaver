@@ -124,6 +124,20 @@ function buildUtilityCard(cfg, dsState) {
   ]);
 }
 
+/** 成品油「十个工作日一调」：从本期调价日往后数 10 个工作日（跳过周末，遇法定节假日会顺延）。 */
+function nextAdjustDate(lastDate) {
+  const start = new Date(`${lastDate}T00:00:00`);
+  if (!lastDate || Number.isNaN(start.getTime())) return '';
+  const d = new Date(start);
+  let left = 10;
+  while (left > 0) {
+    d.setDate(d.getDate() + 1);
+    const wd = d.getDay();
+    if (wd !== 0 && wd !== 6) left -= 1;
+  }
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 async function buildMarketCard(cfg, state) {
   const modules = String(cfg.modules || '');
   const wantOil = modules.includes('oil');
@@ -137,7 +151,9 @@ async function buildMarketCard(cfg, state) {
       const oil = await fetchOil(cfg.province);
       if (oil.v92 > 0) {
         const parts = [];
-        let sub = `调价日 ${oil.date}`;
+        // 东财给的是本期调价生效日，卡片上改为展示下一轮调价窗口，更符合加油决策需要
+        const nextDate = nextAdjustDate(oil.date);
+        let sub = nextDate ? `下次调价 ${nextDate}（预计）` : `调价日 ${oil.date}`;
         if (oil.v0 > 0) sub += ` · 0# ¥${oil.v0.toFixed(2)}`;
         items.push(metric('汽油', `¥${oil.v92.toFixed(2)} / ¥${oil.v95.toFixed(2)}`, sub, 'ok'));
         oilOk = true;
