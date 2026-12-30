@@ -370,7 +370,7 @@
         <div class="tile">
           <div class="section-title" style="margin-top:0">燃气</div>
           <div class="form-grid">
-            <div class="field"><label>余额（元，-1 表示待录入）</label><input id="gasBalance" type="number" step="0.01" /></div>
+            <div class="field"><label>余额（元，负数表示欠费，留空表示待录入）</label><input id="gasBalance" type="number" step="0.01" /></div>
             <div class="field"><label>本月用量</label><input id="gasUsage" placeholder="18 m³" /></div>
             <div class="field"><label>本月费用（元）</label><input id="gasCost" type="number" step="0.01" /></div>
             <div class="field"><label>自动充值</label><button class="switch" id="gasAuto"></button></div>
@@ -466,7 +466,8 @@
       } else if (id === 'elecCost') {
         await patch({ elecMonthCost: Number(val('elecCost')) });
       } else if (id === 'gasBalance') {
-        await patch({ gasBalance: Number(val('gasBalance')) }, '燃气余额已保存');
+        const raw = val('gasBalance');
+        await patch({ gasBalance: raw === '' ? null : Number(raw) }, '燃气余额已保存');
       } else if (id === 'gasUsage') {
         await patch({ gasUsage: val('gasUsage') });
       } else if (id === 'gasCost') {
@@ -594,7 +595,7 @@
     setVal('elecBalance', cfg.elecBalance == null ? '' : cfg.elecBalance);
     setVal('elecUsage', cfg.elecUsage);
     setVal('elecCost', cfg.elecMonthCost);
-    setVal('gasBalance', cfg.gasBalance);
+    setVal('gasBalance', cfg.gasBalance == null ? '' : cfg.gasBalance);
     setVal('gasUsage', cfg.gasUsage);
     setVal('gasCost', cfg.gasMonthCost);
     setVal('fontScale', cfg.fontScale);

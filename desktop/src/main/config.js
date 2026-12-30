@@ -128,6 +128,9 @@ class ConfigStore {
     // 余额：null 表示未录入（-1 为历史哨兵值），负数表示欠费
     const eb = Number(obj.elecBalance);
     obj.elecBalance = obj.elecBalance == null || eb === -1 || !Number.isFinite(eb) ? null : eb;
+    // 燃气同一口径：-1 是历史「未录入」哨兵值，必须归为 null，否则会显示成「欠费 ¥1.00」
+    const gb = Number(obj.gasBalance);
+    obj.gasBalance = obj.gasBalance == null || gb === -1 || !Number.isFinite(gb) ? null : gb;
     // 电费统一以 NAS 采集端为准：桌面直连国网默认关闭，需要时在控制中心手动开启
     obj.sgccEnabled = obj.sgccEnabled === true;
     obj.sgccAccount = String(obj.sgccAccount || '').trim();

@@ -100,7 +100,8 @@ function buildUtilityCard(cfg, dsState) {
   const dsOn = !!dsState.base;
   const dsErr = !!dsState.lastError;
   const realElec = cfg.elecSource === 'sgcc' && Number(cfg.elecSourceAt) > 0;
-  let subtitle = `${cfg.city} · 桌面端录入`;
+  // 没配数据源时明确提示，否则卡片只剩「待录入」，看不出是地址丢了还是真没数据
+  let subtitle = `${cfg.city} · 未配置数据源`;
   if (dsOn) subtitle = `${cfg.city} · ${dsErr ? '数据源异常(重试中)' : 'NAS 自动同步'}`;
   if (realElec) {
     const t = new Date(Number(cfg.elecSourceAt));
